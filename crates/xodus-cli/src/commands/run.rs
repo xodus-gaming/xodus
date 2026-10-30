@@ -228,7 +228,6 @@ pub async fn run(
         } else if nt_entry.is_none() {
             nt_entry = Some(nt_path)
         }
-
         env_value.push_str(&format!("{}:\\??\\Z:{}\\{}", fd.1, nt_prefix, nt_suffix))
     }
 
