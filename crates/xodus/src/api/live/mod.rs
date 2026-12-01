@@ -165,6 +165,6 @@ mod test {
             Token::Legacy(_) => todo!("Unsupported token"),
         };
 
-        println!("d={}", ms_device_token);
+        println!("{}", ms_device_token);
     }
 }
