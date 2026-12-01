@@ -56,7 +56,7 @@ pub struct XvdHeader {
     pub product_id: Uuid,
     /// uuid part `00000000-0000-0000-0000-000000000000` of version `0.0.0.0.00000000-0000-0000-0000-000000000000`
     /// formerly called pduid
-    pub package_version_uid: Uuid,
+    pub package_version_id: Uuid,
     /// numeric part `0.0.0.0` of version `0.0.0.0.00000000-0000-0000-0000-000000000000`
     pub package_version: Version,
     pub pe_catalog_caps: [u16; 0x10],
@@ -168,7 +168,7 @@ impl BinaryTryParse for XvdHeader {
         let (user_data_hash, r) = r.array::<0x20>();
         let (sandbox_id, r) = r.array::<0x10>();
         let (product_id, r) = r.read::<Uuid>();
-        let (package_version_uid, r) = r.read::<Uuid>();
+        let (package_version_id, r) = r.read::<Uuid>();
         let (package_version, r) = r.read::<Version>();
 
         let (pe_catalog_caps, r) = r.read::<[U16; 0x10]>();
@@ -217,7 +217,7 @@ impl BinaryTryParse for XvdHeader {
                 user_data_hash,
                 sandbox_id,
                 product_id,
-                package_version_uid,
+                package_version_id,
                 package_version,
                 pe_catalog_caps,
                 pe_catalogs,
