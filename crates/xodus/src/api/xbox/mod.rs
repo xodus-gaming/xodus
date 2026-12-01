@@ -48,7 +48,10 @@ pub async fn run(
     let user_token = match user_token {
         Token::Compact(t) => t,
         Token::DelegatedCompact(t) => format!("d={t}"),
-        Token::Legacy(_) => unreachable!(),
+        Token::Legacy(_) => {
+            eprintln!("Unsupported token");
+            panic!("TODO");
+        }
     };
     let resp = authenticate_xbox_user(client, user_token)
         .await
