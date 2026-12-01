@@ -48,7 +48,7 @@ pub async fn get_license(
 
     let ms_device_token: Token = ms_device_token.into();
     let ms_device_token = match ms_device_token {
-        Token::Legacy(_) => todo!(),
+        Token::Legacy(_) => return Err("Unsupported token".to_string()),
         Token::Compact(c) => c,
         Token::DelegatedCompact(d) => d,
     };
@@ -71,7 +71,7 @@ pub async fn get_license(
     let user_token = match user_token {
         Token::Compact(t) => t,
         Token::DelegatedCompact(t) => t,
-        _ => unreachable!(),
+        Token::Legacy(_) => return Err("Unsupported token".to_string()),
     };
 
     let (_content, game_license) = xodus::licensing::content::get_license_content(
