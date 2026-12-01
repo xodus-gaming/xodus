@@ -48,9 +48,9 @@ pub async fn get_license(
 
     let ms_device_token: Token = ms_device_token.into();
     let ms_device_token = match ms_device_token {
-        Token::Legacy(_) => return Err("Unsupported token".to_string()),
         Token::Compact(c) => c,
         Token::DelegatedCompact(d) => d,
+        Token::Legacy(_) => return Err("Unsupported token".to_string()),
     };
 
     let user_token: Token = match user_token {
