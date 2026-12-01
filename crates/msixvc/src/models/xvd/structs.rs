@@ -54,10 +54,10 @@ pub struct XvdHeader {
     pub user_data_hash: [u8; 0x20],
     pub sandbox_id: [u8; 0x10],
     pub product_id: Uuid,
-    /// uuid part 00000000-0000-0000-0000-000000000000 of version 0.0.0.0.00000000-0000-0000-0000-000000000000
+    /// uuid part `00000000-0000-0000-0000-000000000000` of version `0.0.0.0.00000000-0000-0000-0000-000000000000`
     /// formerly called pduid
     pub package_version_uid: Uuid,
-    /// numeric part 0.0.0.0 of version 0.0.0.0.00000000-0000-0000-0000-000000000000
+    /// numeric part `0.0.0.0` of version `0.0.0.0.00000000-0000-0000-0000-000000000000`
     pub package_version: Version,
     pub pe_catalog_caps: [u16; 0x10],
     pub pe_catalogs: [u8; 0x80],
