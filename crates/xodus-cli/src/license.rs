@@ -49,7 +49,7 @@ pub async fn get_license(
     let ms_device_token: Token = ms_device_token.into();
     let ms_device_token = match ms_device_token {
         Token::Compact(c) => c,
-        Token::DelegatedCompact(d) => d,
+        Token::DelegatedCompact(d) => d, // intentionally no prefix, d= tokens are declined via http 400
         Token::Legacy(_) => return Err("Unsupported token".to_string()),
     };
 
@@ -70,7 +70,7 @@ pub async fn get_license(
     };
     let user_token = match user_token {
         Token::Compact(t) => t,
-        Token::DelegatedCompact(t) => t,
+        Token::DelegatedCompact(t) => t, // intentionally no prefix, d= tokens are declined via http 400
         Token::Legacy(_) => return Err("Unsupported token".to_string()),
     };
 

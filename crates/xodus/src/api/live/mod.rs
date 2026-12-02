@@ -161,7 +161,7 @@ mod test {
         let ms_device_token: Token = resp.into();
         let ms_device_token = match ms_device_token {
             Token::Compact(t) => t,
-            Token::DelegatedCompact(t) => format!("d={t}"),
+            Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
             Token::Legacy(_) => todo!("Unsupported token"),
         };
 

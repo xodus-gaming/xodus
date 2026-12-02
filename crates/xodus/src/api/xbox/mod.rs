@@ -47,7 +47,7 @@ pub async fn run(
     };
     let user_token = match user_token {
         Token::Compact(t) => t,
-        Token::DelegatedCompact(t) => format!("d={t}"),
+        Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
         Token::Legacy(_) => {
             eprintln!("Unsupported token");
             panic!("TODO");

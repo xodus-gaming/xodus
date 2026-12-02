@@ -154,7 +154,7 @@ pub async fn do_sisu(
     let token: Token = token.into();
     let user_token = match token {
         Token::Compact(t) => t,
-        Token::DelegatedCompact(t) => format!("d={t}"),
+        Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
         Token::Legacy(_) => {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::BrokenPipe,
