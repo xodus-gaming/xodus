@@ -27,6 +27,7 @@ pub struct LegacyToken {
 pub enum Token {
     Legacy(LegacyToken),
     Compact(String),
+    /// token without prefix, xbox live api needs d= or t= while license endpoints just needs the raw value
     DelegatedCompact(String),
 }
 
