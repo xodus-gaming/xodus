@@ -1,92 +1,121 @@
+use std::collections::HashMap;
 use std::process::ExitCode;
 
 use xodus::models::live::{DAProperty, ExchangeUserTokenOutcome};
-use xodus::models::{secrets, soap};
-use xodus::tokens::TokenManager;
+use xodus::models::secrets::{LegacyToken, Token, User};
+use xodus::models::soap;
+use xodus::tokens::{PASSPORT_STS, TokenManager};
 
 use crate::webview;
 
 const CLIENT_ID: &str = "000000004424da1f";
 const LOGIN_MARKET: &str = "en-US";
 const USER_AUTH_SCOPE: &str = "scope=service::user.auth.xboxlive.com::MBI_SSL&api-version=2.0";
+const STS_SCOPE: &str = "http://Passport.NET/tb";
 
 pub async fn run(client: &reqwest::Client, tokens: &TokenManager) -> ExitCode {
-    let token = tokens.get_device_sts_token().unwrap();
-    let secrets::Token::Legacy(token) = token else {
+    let Ok(Token::Legacy(token)) = tokens.get_device_sts_token() else {
         eprintln!("Invalid STS token");
         return ExitCode::FAILURE;
     };
-    let handler = LoginHandler::new(client.clone(), token, tokens.clone());
-    let output = webview::run_sessions(handler)
-        .expect("failed to login")
-        .flatten();
-    let issued_tokens = match output {
-        Some(soap::BodyContent::RequestSecurityTokenResponseCollection(collection)) => {
-            collection.security_tokens
+    let handler = LoginHandler::new(client.clone(), token);
+    let output = match webview::run_sessions(handler) {
+        Ok(output) => output.flatten(),
+        Err(_) => {
+            eprintln!("Sign-in did not complete. Check the account window, network and keychain.");
+            return ExitCode::FAILURE;
         }
-        Some(soap::BodyContent::RequestSecurityTokenResponse(token)) => vec![*token],
-        None => {
-            eprintln!("Didn't log in");
-            vec![]
-        }
-        _ => unreachable!(),
     };
-
-    for token in issued_tokens {
-        let address = token.applies_to.endpoint_reference.address.clone();
-        let token = token.into();
-        let address = if let secrets::Token::Legacy(legacy) = &token {
-            legacy.key_name.clone().unwrap_or(address)
-        } else {
-            address
-        };
-        tokens.save_user_token(address, token).unwrap();
+    let Some((user, issued)) = output else {
+        eprintln!("Didn't log in");
+        return ExitCode::FAILURE;
+    };
+    if let Err(message) = save_sign_in(tokens, &user, issued) {
+        eprintln!("{message}");
+        return ExitCode::FAILURE;
     }
 
     ExitCode::SUCCESS
 }
 
+fn issued_tokens(response: soap::BodyContent) -> HashMap<String, Token> {
+    let issued_tokens = match response {
+        soap::BodyContent::RequestSecurityTokenResponseCollection(collection) => {
+            collection.security_tokens
+        }
+        soap::BodyContent::RequestSecurityTokenResponse(token) => vec![*token],
+        _ => Vec::new(),
+    };
+    issued_tokens
+        .into_iter()
+        .map(|token| {
+            let address = token.applies_to.endpoint_reference.address.clone();
+            let token = Token::from(token);
+            let address = if let Token::Legacy(legacy) = &token {
+                legacy.key_name.clone().unwrap_or(address)
+            } else {
+                address
+            };
+            (address, token)
+        })
+        .collect()
+}
+
+fn has_sts_credential(issued: &HashMap<String, Token>) -> bool {
+    matches!(issued.get(PASSPORT_STS), Some(Token::Legacy(_)))
+}
+
+fn save_sign_in(
+    tokens: &TokenManager,
+    user: &User,
+    issued: HashMap<String, Token>,
+) -> Result<(), &'static str> {
+    // The compact Xbox token cannot renew a sign-in. Validate this response
+    // before touching the keyring, even if an older STS token is still saved.
+    if !has_sts_credential(&issued) {
+        return Err("Microsoft did not return the Xbox sign-in credential. Try signing in again.");
+    }
+    let error = "Could not save the new sign-in to your keychain";
+    tokens.save_user_tokens(issued).map_err(|_| error)?;
+    tokens.save_user(user).map_err(|_| error)
+}
+
 struct LoginHandler {
     client: reqwest::Client,
-    device: xodus::models::secrets::LegacyToken,
+    device: LegacyToken,
     client_id: String,
     finish: bool,
-    tokens: TokenManager,
 }
 
 impl LoginHandler {
-    fn new(
-        client: reqwest::Client,
-        device: xodus::models::secrets::LegacyToken,
-        tokens: TokenManager,
-    ) -> Self {
+    fn new(client: reqwest::Client, device: LegacyToken) -> Self {
         Self {
             client,
             device,
             client_id: CLIENT_ID.to_string(),
             finish: false,
-            tokens,
         }
     }
 
     fn exchange_user_token(
         &self,
-        prop: DAProperty,
+        prop: &DAProperty,
+        request_sts: bool,
     ) -> Result<ExchangeUserTokenOutcome, Box<dyn std::error::Error>> {
         let client = self.client.clone();
         let device_token = self.device.clone();
         let client_id = self.client_id.clone();
-        let username = prop.username;
-        let inline_ft = prop.sts_inline_flow_token;
-        let user_token = xodus::models::secrets::LegacyToken {
+        let username = prop.username.clone();
+        let inline_ft = prop.sts_inline_flow_token.clone();
+        let user_token = LegacyToken {
             key_name: None,
-            token: prop.da_token,
+            token: prop.da_token.clone(),
             binary_secret: None,
             tpm_key: None,
             lifetime: soap::Timestamp {
                 id: None,
-                created: prop.da_start_time,
-                expires: prop.da_expires,
+                created: prop.da_start_time.clone(),
+                expires: prop.da_expires.clone(),
             },
         };
 
@@ -96,9 +125,8 @@ impl LoginHandler {
                     USER_AUTH_SCOPE.to_string(),
                     Some(soap::PolicyReference::token_broker()),
                 )];
-
-                if self.finish {
-                    scopes.push(("http://Passport.NET/tb".to_string(), None));
+                if request_sts {
+                    scopes.push((STS_SCOPE.to_string(), None));
                 }
 
                 xodus::api::live::exchange_user_token(
@@ -119,7 +147,7 @@ impl LoginHandler {
 }
 
 impl webview::SessionHandler for LoginHandler {
-    type Output = Option<soap::BodyContent>;
+    type Output = Option<(User, HashMap<String, Token>)>;
 
     fn bootstrap(
         &mut self,
@@ -138,32 +166,35 @@ impl webview::SessionHandler for LoginHandler {
         data: DAProperty,
         runtime: &mut webview::RuntimeCommands,
     ) -> Result<webview::HandlerControl<Self::Output>, Box<dyn std::error::Error>> {
-        let exchanged = self.exchange_user_token(data.clone())?;
-
-        match exchanged {
-            ExchangeUserTokenOutcome::Fault(pp) => {
-                if let Some(pp) = pp
-                    && let Some(auth_url) = pp.inline_auth_url
-                {
+        let mut request_sts = self.finish;
+        loop {
+            match self.exchange_user_token(&data, request_sts)? {
+                ExchangeUserTokenOutcome::Fault(pp) => {
                     runtime.close_session(session_id);
-                    self.finish = true;
-                    runtime.open_session(webview::finalize_request(auth_url));
-                    return Ok(webview::HandlerControl::Continue);
-                }
+                    if let Some(auth_url) = pp.and_then(|pp| pp.inline_auth_url) {
+                        self.finish = true;
+                        runtime.open_session(webview::finalize_request(auth_url));
+                        return Ok(webview::HandlerControl::Continue);
+                    }
 
-                println!("User token exchange returned a fault without inline auth");
-                runtime.close_session(session_id);
-                Ok(webview::HandlerControl::Complete(None))
-            }
-            ExchangeUserTokenOutcome::Issued(da) => {
-                runtime.close_session(session_id);
-                self.tokens
-                    .save_user(&xodus::models::secrets::User {
+                    println!("User token exchange returned a fault without inline auth");
+                    return Ok(webview::HandlerControl::Complete(None));
+                }
+                ExchangeUserTokenOutcome::Issued(response) => {
+                    let issued = issued_tokens(response);
+                    // Sign-in can skip the extra authentication page and
+                    // return only the compact token. Request STS once here.
+                    if !request_sts && !has_sts_credential(&issued) {
+                        request_sts = true;
+                        continue;
+                    }
+                    runtime.close_session(session_id);
+                    let user = User {
                         puid: data.puid,
                         username: data.username,
-                    })
-                    .unwrap();
-                Ok(webview::HandlerControl::Complete(Some(da)))
+                    };
+                    return Ok(webview::HandlerControl::Complete(Some((user, issued))));
+                }
             }
         }
     }
@@ -174,5 +205,81 @@ impl webview::SessionHandler for LoginHandler {
         _runtime: &mut webview::RuntimeCommands,
     ) -> Result<webview::HandlerControl<Self::Output>, Box<dyn std::error::Error>> {
         Ok(webview::HandlerControl::Complete(None))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn user(puid: &str) -> User {
+        User {
+            puid: puid.into(),
+            username: "fixture".into(),
+        }
+    }
+
+    fn legacy_token(value: &str) -> Token {
+        Token::Legacy(LegacyToken {
+            key_name: Some(PASSPORT_STS.into()),
+            token: value.into(),
+            binary_secret: None,
+            tpm_key: None,
+            lifetime: soap::Timestamp {
+                id: None,
+                created: String::new(),
+                expires: String::new(),
+            },
+        })
+    }
+
+    #[test]
+    fn compact_only_sign_in_keeps_the_previous_identity_and_token() {
+        let tokens = TokenManager::with_memory();
+        save_sign_in(
+            &tokens,
+            &user("previous"),
+            HashMap::from([(PASSPORT_STS.into(), legacy_token("previous"))]),
+        )
+        .unwrap();
+
+        assert!(
+            save_sign_in(
+                &tokens,
+                &user("new"),
+                HashMap::from([(USER_AUTH_SCOPE.into(), Token::Compact("new".into()))]),
+            )
+            .is_err()
+        );
+        assert_eq!(tokens.get_user().unwrap().puid, "previous");
+        assert!(
+            matches!(tokens.get_user_sts_token(), Ok(Token::Legacy(t)) if t.token == "previous")
+        );
+        assert!(
+            tokens
+                .get_user_token_for(USER_AUTH_SCOPE)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn complete_sign_in_saves_both_credentials() {
+        let tokens = TokenManager::with_memory();
+        save_sign_in(
+            &tokens,
+            &user("fixture"),
+            HashMap::from([
+                (USER_AUTH_SCOPE.into(), Token::Compact("compact".into())),
+                (PASSPORT_STS.into(), legacy_token("legacy")),
+            ]),
+        )
+        .unwrap();
+
+        assert_eq!(tokens.get_user().unwrap().puid, "fixture");
+        assert!(matches!(tokens.get_user_sts_token(), Ok(Token::Legacy(t)) if t.token == "legacy"));
+        assert!(
+            matches!(tokens.get_user_token_for(USER_AUTH_SCOPE), Ok(Some(Token::Compact(t))) if t == "compact")
+        );
     }
 }
