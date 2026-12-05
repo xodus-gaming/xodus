@@ -4,6 +4,12 @@ use xodus::models::secrets::Token;
 use xodus::models::soap;
 use xodus::tokens::TokenManager;
 
+const LICENSING_HOSTING_APP : &str = "{d6d5a677-0872-4ab0-9442-bb792fce85c5}";
+fn licensing_scope() -> String {
+    // Behavior difference LICENSING_HOSTING_APP has { and } url encoded in traces of field scope, here it is not
+    format!("scope=service::www.microsoft.com::mbi_ssl&uaid={}&clientid={}", uuid::Uuid::new_v4().to_string().to_uppercase(), LICENSING_HOSTING_APP)
+}
+
 pub async fn get_license(
     client: &reqwest::Client,
     tokens: &TokenManager,
@@ -23,8 +29,8 @@ pub async fn get_license(
     let ms_device_token = xodus::api::live::exchange_device_token(
         client,
         dev_token.clone(),
-        "{d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_string(),
-        "scope=service::www.microsoft.com::mbi_ssl&uaid=411DB533-6AEF-4B99-8C15-95B6E1C5A2EA&clientid={d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_owned(),
+        LICENSING_HOSTING_APP.to_owned(),
+        licensing_scope(),
         Some(soap::PolicyReference::token_broker()),
     )
     .await
@@ -37,9 +43,9 @@ pub async fn get_license(
         dev_token,
         None,
         Some("Silent".to_string()),
-        "{d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_string(),
+        LICENSING_HOSTING_APP.to_owned(),
         &[(
-            "scope=service::www.microsoft.com::mbi_ssl&uaid=411DB533-6AEF-4B99-8C15-95B6E1C5A2EA&clientid={d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_owned(),
+            licensing_scope(),
             Some(soap::PolicyReference::token_broker()),
         )],
     )
