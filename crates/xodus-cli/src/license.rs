@@ -4,10 +4,14 @@ use xodus::models::secrets::Token;
 use xodus::models::soap;
 use xodus::tokens::TokenManager;
 
-const LICENSING_HOSTING_APP : &str = "{d6d5a677-0872-4ab0-9442-bb792fce85c5}";
+const LICENSING_HOSTING_APP: &str = "{d6d5a677-0872-4ab0-9442-bb792fce85c5}";
 fn licensing_scope() -> String {
     // Behavior difference LICENSING_HOSTING_APP has { and } url encoded in traces of field scope, here it is not
-    format!("scope=service::www.microsoft.com::mbi_ssl&uaid={}&clientid={}", uuid::Uuid::new_v4().to_string().to_uppercase(), LICENSING_HOSTING_APP)
+    format!(
+        "scope=service::www.microsoft.com::mbi_ssl&uaid={}&clientid={}",
+        uuid::Uuid::new_v4().to_string().to_uppercase(),
+        LICENSING_HOSTING_APP
+    )
 }
 
 pub async fn get_license(
