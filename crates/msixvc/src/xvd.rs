@@ -456,20 +456,18 @@ impl XvdFile {
             XvdUserDataHeader::from_array(&buf)
         };
         if user_data_header.t == 0 {
-            let mut off = user_data_offset + user_data_header.length as u64;
+            let off = user_data_offset + user_data_header.length as u64;
             file.seek(SeekFrom::Start(off)).await?;
             let user_data_package_files_header = {
                 let mut buf = XvdUserDataPackageFilesHeader::buffer();
                 file.read_exact(&mut buf).await?;
                 XvdUserDataPackageFilesHeader::from_array(&buf)
             };
-            off += XvdUserDataPackageFilesHeader::SIZE as u64;
+
             let mut buf = XvdUserDataPackageFileEntry::buffer();
             for _ in 0..user_data_package_files_header.file_count {
-                file.seek(SeekFrom::Start(off)).await?;
                 file.read_exact(&mut buf).await?;
                 let user_data_package_file_entry = XvdUserDataPackageFileEntry::from_array(&buf);
-                off += XvdUserDataPackageFileEntry::SIZE as u64;
                 let o = user_data_package_file_entry.offset;
                 let s: u32 = user_data_package_file_entry.size;
                 let fullname = user_data_package_file_entry.file_path;
