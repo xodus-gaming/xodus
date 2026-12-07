@@ -471,14 +471,9 @@ impl XvdFile {
                 let o = user_data_package_file_entry.offset;
                 let s: u32 = user_data_package_file_entry.size;
                 let fullname = user_data_package_file_entry.file_path;
-                let end = fullname
-                    .iter()
-                    .position(|&c| c == 0)
-                    .unwrap_or(fullname.len());
-                let pfull_name: String = String::from_utf16(&fullname[..end]).unwrap();
 
                 files.insert(
-                    pfull_name,
+                    fullname,
                     UserPackageFile {
                         offset: user_data_offset + XvdUserDataHeader::SIZE as u64 + o as u64,
                         length: s as u64,

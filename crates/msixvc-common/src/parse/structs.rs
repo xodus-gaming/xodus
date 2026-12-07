@@ -10,9 +10,12 @@ use super::{BinaryParse, BytesReader, EmptyReader};
 
 use std::cmp::{Ord, Ordering, PartialOrd};
 use std::fmt::{self, Debug, Display};
+use std::marker::PhantomData;
+use std::ops::Mul;
 
 use chrono::DateTime;
-use typenum::{U8, U16};
+use generic_array::ArrayLength;
+use typenum::{Prod, U8, U16};
 use uuid::Uuid;
 
 /// A version number that consists of major, minor, patch, and build components.
@@ -117,6 +120,42 @@ impl BinaryParse for Filetime {
     fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
         let (filetime, r) = r.read::<LeI64>();
         (microsoft_filetime(filetime), r)
+    }
+}
+
+fn parse_utf16le_lossy(data: &[u8]) -> String {
+    // Find the first null character
+    let end = data
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .position(|c| *c == [0, 0])
+        .map_or(data.len(), |i| i * 2);
+
+    String::from_utf16le_lossy(&data[..end])
+}
+
+/// A marker type that implements [`BinaryParse`] for parsing a little-endian
+/// UTF-16 string from an array of `Units` code units (2 bytes each).
+///
+/// Invalid data will be replaced with the replacement character, and the
+/// string will get truncated at the first null character.
+pub struct Utf16LeLossy<Units: ArrayLength> {
+    _phantom: PhantomData<Units>,
+}
+
+impl<Units> BinaryParse for Utf16LeLossy<Units>
+where
+    Units: ArrayLength,
+    Units: Mul<typenum::U2, Output: ArrayLength>,
+{
+    type Output = String;
+    type Size = Prod<Units, typenum::U2>;
+
+    #[inline]
+    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+        let (bytes, r) = r.remaining();
+        (parse_utf16le_lossy(bytes), r)
     }
 }
 
