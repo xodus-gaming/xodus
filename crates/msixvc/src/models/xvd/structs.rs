@@ -10,14 +10,15 @@ use crate::layout::{
 use crate::math::calculate_number_of_hash_pages;
 
 use msixvc_common::parse::byteorder::little_endian::*;
-use msixvc_common::parse::structs::{Filetime, Version};
+use msixvc_common::parse::structs::{Filetime, Utf16LeLossy, Version};
 use msixvc_common::parse::{BinaryParse, BinaryTryParse, BytesReader, EmptyReader};
 
 use chrono::DateTime;
 use num_enum::TryFromPrimitiveError;
 use typenum::{
-    Diff, Sum, U1 as T1, U2 as T2, U12 as T12, U16 as T16, U24 as T24, U100 as T100, U128 as T128,
-    U392 as T392, U528 as T528, U600 as T600, U852 as T852, U2048 as T2048, U4096 as T4096,
+    Diff, Sum, U1 as T1, U2 as T2, U12 as T12, U16 as T16, U24 as T24, U32 as T32, U64 as T64,
+    U100 as T100, U128 as T128, U260 as T260, U392 as T392, U528 as T528, U600 as T600,
+    U852 as T852, U2048 as T2048, U4096 as T4096,
 };
 use uuid::Uuid;
 
@@ -388,8 +389,8 @@ impl BinaryParse for XvdUpdateSegment {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XvcRegionSpecifier {
     pub region_id: XvcRegionId,
-    pub key: [u16; 0x40],   // UTF-16
-    pub value: [u16; 0x80], // UTF-16
+    pub key: String,
+    pub value: String,
 }
 
 impl BinaryParse for XvcRegionSpecifier {
@@ -400,8 +401,8 @@ impl BinaryParse for XvcRegionSpecifier {
         let (region_id, r) = r.read::<XvcRegionId>();
         let (_padding4, r) = r.read::<U32>();
 
-        let (key, r) = r.read::<[U16; 0x40]>();
-        let (value, r) = r.read::<[U16; 0x80]>();
+        let (key, r) = r.read::<Utf16LeLossy<T64>>();
+        let (value, r) = r.read::<Utf16LeLossy<T128>>();
 
         (
             Self {
@@ -457,7 +458,7 @@ pub struct XvcRegionHeader {
     pub key_id: XvcKeyId,
     pub flags: XvcRegionFlags,
     pub first_segment_index: u32,
-    pub description: [u16; 0x20], // UTF-16
+    pub description: String,
     pub offset: Pages,
     pub length: Pages,
     pub hash: u64,
@@ -488,7 +489,7 @@ impl BinaryTryParse for XvcRegionHeader {
         let (flags, r) = r.read::<XvcRegionFlags>();
 
         let (first_segment_index, r) = r.read::<U32>();
-        let (description, r) = r.read::<[U16; 0x20]>();
+        let (description, r) = r.read::<Utf16LeLossy<T32>>();
 
         let (offset, r) = r.read::<BytesParse<U64>>();
         let (length, r) = r.read::<BytesParse<U64>>();
@@ -570,7 +571,7 @@ impl BinaryParse for XvdUserDataHeader {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XvdUserDataPackageFilesHeader {
     pub version: u32,
-    pub package_full_name: [u16; 260], // UTF-16
+    pub package_full_name: String,
     pub file_count: u32,
 }
 
@@ -580,7 +581,7 @@ impl BinaryParse for XvdUserDataPackageFilesHeader {
 
     fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
         let (version, r) = r.read::<U32>();
-        let (package_full_name, r) = r.read::<[U16; 260]>();
+        let (package_full_name, r) = r.read::<Utf16LeLossy<T260>>();
         let (file_count, r) = r.read::<U32>();
 
         (
@@ -596,7 +597,7 @@ impl BinaryParse for XvdUserDataPackageFilesHeader {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XvdUserDataPackageFileEntry {
-    pub file_path: [u16; 260], // UTF-16
+    pub file_path: String,
     pub size: u32,
     pub offset: u32,
 }
@@ -606,7 +607,7 @@ impl BinaryParse for XvdUserDataPackageFileEntry {
     type Size = T528;
 
     fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
-        let (file_path, r) = r.read::<[U16; 260]>();
+        let (file_path, r) = r.read::<Utf16LeLossy<T260>>();
         let (size, r) = r.read::<U32>();
         let (offset, r) = r.read::<U32>();
 
