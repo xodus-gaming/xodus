@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::models::secrets::{Device, Token, TokenStore, User};
+use crate::models::secrets::{Device, LegacyToken, Token, TokenStore, User};
 use crate::models::xbox::XstsResponse;
 use crate::tokens::backend::{KeychainBackend, MemoryBackend};
 use crate::tokens::store::{ExpiringTokenBackend, TokenBackend, TokenStoreError};
@@ -105,6 +105,14 @@ impl TokenManager {
         Self::write_token_store(&*self.persistent, keys::USER_TOKENS, address, token)
     }
 
+    pub fn save_user_sts_token(&self, token: LegacyToken) -> Result<(), TokenStoreError> {
+        let tokens = HashMap::from([(PASSPORT_STS.to_string(), Token::Legacy(token))]);
+        self.persistent.set(
+            keys::USER_TOKENS,
+            &serde_json::to_vec(&TokenStore { tokens })?,
+        )
+    }
+
     pub fn get_user_sts_token(&self) -> Result<Token, TokenStoreError> {
         self.get_user_token_for(PASSPORT_STS)?
             .ok_or(TokenStoreError::NotFound)
@@ -176,5 +184,54 @@ impl TokenManager {
         };
         tokens.insert(address, token);
         backend.set(key, &serde_json::to_vec(&TokenStore { tokens })?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::soap::Timestamp;
+
+    fn sample_sts(value: &str) -> LegacyToken {
+        LegacyToken {
+            key_name: Some(PASSPORT_STS.to_string()),
+            token: value.to_string(),
+            binary_secret: None,
+            tpm_key: None,
+            lifetime: Timestamp {
+                id: None,
+                created: "2026-12-08T00:00:00Z".to_string(),
+                expires: "2027-03-08T00:00:00Z".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn save_user_sts_token_replaces_store_atomically_with_only_passport_sts() {
+        let persistent = Arc::new(MemoryBackend::default());
+        let manager = TokenManager::new(persistent.clone(), Arc::new(MemoryBackend::default()));
+
+        persistent.set(keys::USER_TOKENS, b"not-json").unwrap();
+        manager.save_user_sts_token(sample_sts("first")).unwrap();
+        assert!(matches!(
+            manager.get_user_sts_token(),
+            Ok(Token::Legacy(t)) if t.token == "first"
+        ));
+
+        manager
+            .save_user_token("scope=compact".into(), Token::Compact("compact".into()))
+            .unwrap();
+        manager.save_user_sts_token(sample_sts("second")).unwrap();
+
+        assert!(matches!(
+            manager.get_user_sts_token(),
+            Ok(Token::Legacy(t)) if t.token == "second"
+        ));
+        assert!(
+            manager
+                .get_user_token_for("scope=compact")
+                .unwrap()
+                .is_none()
+        );
     }
 }

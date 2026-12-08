@@ -128,36 +128,24 @@ pub async fn do_sisu(
     )
     .await?;
 
-    let ExchangeUserTokenOutcome::Issued(
-        soap::BodyContent::RequestSecurityTokenResponseCollection(mut collection),
-    ) = user_token
-    else {
+    let ExchangeUserTokenOutcome::Issued(body) = user_token else {
         return Err(Box::new(std::io::Error::new(
             std::io::ErrorKind::BrokenPipe,
             "error",
         )));
     };
-
-    if let Some(sts) = collection.security_tokens.pop() {
-        let address = sts.applies_to.endpoint_reference.address.clone();
-        let sts: Token = sts.into();
-        let address = if let Token::Legacy(legacy) = &sts {
-            legacy.key_name.clone().unwrap_or(address)
-        } else {
-            address
-        };
-        if let Err(err) = manager.save_user_token(address, sts) {
-            tracing::warn!("Failed to persist refreshed STS token: {err}");
-        }
+    let Some(issued) = crate::api::live::extract_user_exchange_tokens(body) else {
+        return Err(Box::new(std::io::Error::new(
+            std::io::ErrorKind::BrokenPipe,
+            "error",
+        )));
+    };
+    if let Some(sts) = issued.refreshed_sts
+        && let Err(err) = manager.save_user_sts_token(sts)
+    {
+        tracing::warn!("Failed to persist refreshed STS token: {err}");
     }
-    let token: soap::RequestSecurityTokenResponse = collection.security_tokens.remove(0);
-    let token: Token = token.into();
-    let Token::Compact(user_token) = token else {
-        return Err(Box::new(std::io::Error::new(
-            std::io::ErrorKind::BrokenPipe,
-            "error",
-        )));
-    };
+    let user_token = issued.compact;
 
     let mut auth = XalAuthenticator::new(
         XalAppParameters {

@@ -129,6 +129,60 @@ pub async fn exchange_user_token(
     })
 }
 
+#[derive(Debug)]
+pub struct IssuedUserTokens {
+    pub compact: String,
+    pub compact_expires: String,
+    pub refreshed_sts: Option<LegacyToken>,
+}
+
+pub fn extract_user_exchange_tokens(body: soap::BodyContent) -> Option<IssuedUserTokens> {
+    let responses = match body {
+        soap::BodyContent::RequestSecurityTokenResponseCollection(collection) => {
+            collection.security_tokens
+        }
+        soap::BodyContent::RequestSecurityTokenResponse(response) => vec![*response],
+        _ => return None,
+    };
+
+    let mut compact: Option<(String, String)> = None;
+    let mut refreshed_sts: Option<LegacyToken> = None;
+
+    for response in responses {
+        let address = response.applies_to.endpoint_reference.address.clone();
+        let expires = response.lifetime.expires.clone();
+        match response.token_type.as_str() {
+            "urn:passport:legacy" if response.requested_security_token.encrypted_data.is_some() => {
+                if let Token::Legacy(legacy) = Token::from(response) {
+                    let key_name = legacy.key_name.as_deref().unwrap_or(&address);
+                    if key_name == crate::tokens::PASSPORT_STS && !legacy.token.is_empty() {
+                        refreshed_sts = Some(legacy);
+                    }
+                }
+            }
+            "urn:passport:compact"
+                if compact.is_none()
+                    && response
+                        .requested_security_token
+                        .binary_security_token
+                        .is_some() =>
+            {
+                if let Token::Compact(value) = Token::from(response) {
+                    compact = Some((value, expires));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let (compact, compact_expires) = compact?;
+    Some(IssuedUserTokens {
+        compact,
+        compact_expires,
+        refreshed_sts,
+    })
+}
+
 #[cfg(test)]
 mod test {
     use crate::api::live::exchange_device_token;
@@ -164,5 +218,124 @@ mod test {
         };
 
         println!("{}", ms_device_token);
+    }
+
+    fn compact_response(
+        address: &str,
+        value: &str,
+        expires: &str,
+    ) -> soap::RequestSecurityTokenResponse {
+        soap::RequestSecurityTokenResponse {
+            token_type: "urn:passport:compact".to_string(),
+            applies_to: soap::AppliesTo {
+                endpoint_reference: soap::EndpointReference {
+                    address: address.to_string(),
+                },
+            },
+            lifetime: soap::Timestamp {
+                id: None,
+                created: "2026-12-08T00:00:00Z".to_string(),
+                expires: expires.to_string(),
+            },
+            requested_security_token: soap::RequestedSecurityToken {
+                encrypted_data: None,
+                binary_security_token: Some(soap::BinarySecurityTokenRes {
+                    id: "Compact0".to_string(),
+                    value: value.to_string(),
+                    value_type: None,
+                }),
+            },
+            requested_proof_token: None,
+        }
+    }
+
+    fn legacy_response(
+        address: &str,
+        key_name: Option<&str>,
+        cipher_value: &str,
+    ) -> soap::RequestSecurityTokenResponse {
+        let mut encrypted_data = soap::EncryptedData::binary_da_token(cipher_value.to_string());
+        encrypted_data.key_info.key_name = key_name.map(str::to_string);
+        soap::RequestSecurityTokenResponse {
+            token_type: "urn:passport:legacy".to_string(),
+            applies_to: soap::AppliesTo {
+                endpoint_reference: soap::EndpointReference {
+                    address: address.to_string(),
+                },
+            },
+            lifetime: soap::Timestamp {
+                id: None,
+                created: "2026-12-08T00:00:00Z".to_string(),
+                expires: "2027-03-08T00:00:00Z".to_string(),
+            },
+            requested_security_token: soap::RequestedSecurityToken {
+                encrypted_data: Some(encrypted_data),
+                binary_security_token: None,
+            },
+            requested_proof_token: None,
+        }
+    }
+
+    #[test]
+    fn extract_user_exchange_tokens_handles_any_order_and_single_compact() {
+        use super::extract_user_exchange_tokens;
+        use crate::tokens::PASSPORT_STS;
+
+        let reversed = soap::BodyContent::RequestSecurityTokenResponseCollection(
+            soap::RequestSecurityTokenResponseCollection {
+                security_tokens: vec![
+                    legacy_response("http://Passport.NET/tb", Some(PASSPORT_STS), "sts-1"),
+                    compact_response("xboxlive.signin", "compact-1", "2026-12-09T00:00:00Z"),
+                ],
+            },
+        );
+        let issued = extract_user_exchange_tokens(reversed).unwrap();
+        assert_eq!(issued.compact, "compact-1");
+        assert_eq!(issued.compact_expires, "2026-12-09T00:00:00Z");
+        assert!(
+            issued
+                .refreshed_sts
+                .as_ref()
+                .is_some_and(|t| t.token.contains("sts-1"))
+        );
+
+        let compact_only_collection = soap::BodyContent::RequestSecurityTokenResponseCollection(
+            soap::RequestSecurityTokenResponseCollection {
+                security_tokens: vec![compact_response(
+                    "xboxlive.signin",
+                    "compact-only",
+                    "2026-12-09T00:00:00Z",
+                )],
+            },
+        );
+        let issued = extract_user_exchange_tokens(compact_only_collection).unwrap();
+        assert_eq!(issued.compact, "compact-only");
+        assert!(issued.refreshed_sts.is_none());
+
+        let single = soap::BodyContent::RequestSecurityTokenResponse(Box::new(compact_response(
+            "xboxlive.signin",
+            "compact-single",
+            "2026-12-09T00:00:00Z",
+        )));
+        let issued = extract_user_exchange_tokens(single).unwrap();
+        assert_eq!(issued.compact, "compact-single");
+        assert!(issued.refreshed_sts.is_none());
+    }
+
+    #[test]
+    fn extract_user_exchange_tokens_ignores_non_sts_legacy_tokens() {
+        use super::extract_user_exchange_tokens;
+
+        let collection = soap::BodyContent::RequestSecurityTokenResponseCollection(
+            soap::RequestSecurityTokenResponseCollection {
+                security_tokens: vec![
+                    compact_response("xboxlive.signin", "compact-1", "2026-12-09T00:00:00Z"),
+                    legacy_response("https://other.example.com", None, "other-legacy"),
+                ],
+            },
+        );
+        let issued = extract_user_exchange_tokens(collection).unwrap();
+        assert_eq!(issued.compact, "compact-1");
+        assert!(issued.refreshed_sts.is_none());
     }
 }

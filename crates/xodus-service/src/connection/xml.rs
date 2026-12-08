@@ -92,29 +92,18 @@ pub async fn parse_message(
             .await?;
 
             match user_token {
-                ExchangeUserTokenOutcome::Issued(
-                    soap::BodyContent::RequestSecurityTokenResponseCollection(mut collection),
-                ) => {
-                    if let Some(sts) = collection.security_tokens.pop() {
-                        let address = sts.applies_to.endpoint_reference.address.clone();
-                        let sts: Token = sts.into();
-                        let address = if let Token::Legacy(legacy) = &sts {
-                            legacy.key_name.clone().unwrap_or(address)
-                        } else {
-                            address
-                        };
-                        if let Err(err) = context.tokens().save_user_token(address, sts) {
-                            tracing::warn!("Failed to persist refreshed STS token: {err}");
-                        }
-                    }
-                    let token = collection.security_tokens.remove(0);
-                    let expiry = chrono::DateTime::parse_from_rfc3339(&token.lifetime.expires)?;
-                    let token: Token = token.into();
-                    let Token::Compact(user_token) = token else {
+                ExchangeUserTokenOutcome::Issued(body) => {
+                    let Some(issued) = xodus::api::live::extract_user_exchange_tokens(body) else {
                         return Ok(vec![]);
                     };
+                    if let Some(sts) = issued.refreshed_sts
+                        && let Err(err) = context.tokens().save_user_sts_token(sts)
+                    {
+                        tracing::warn!("Failed to persist refreshed STS token: {err}");
+                    }
+                    let expiry = chrono::DateTime::parse_from_rfc3339(&issued.compact_expires)?;
                     let payload = MSATokenResponse {
-                        token: user_token,
+                        token: issued.compact,
                         expiry: expiry.timestamp(),
                         device_expiry: ms_device_rps_token.as_ref().map(|(_, r)| *r).unwrap_or(0),
                         device_rps: ms_device_rps_token
