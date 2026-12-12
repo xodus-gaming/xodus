@@ -159,8 +159,10 @@ mod test {
         .unwrap();
 
         let ms_device_token: Token = resp.into();
-        let Token::Compact(ms_device_token) = ms_device_token else {
-            todo!("Unsupported token");
+        let ms_device_token = match ms_device_token {
+            Token::Compact(t) => t,
+            Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
+            Token::Legacy(_) => todo!("Unsupported token"),
         };
 
         println!("{}", ms_device_token);

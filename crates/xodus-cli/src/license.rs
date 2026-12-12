@@ -4,6 +4,16 @@ use xodus::models::secrets::Token;
 use xodus::models::soap;
 use xodus::tokens::TokenManager;
 
+const LICENSING_HOSTING_APP: &str = "{d6d5a677-0872-4ab0-9442-bb792fce85c5}";
+fn licensing_scope() -> String {
+    // Behavior difference LICENSING_HOSTING_APP has { and } url encoded in traces of field scope, here it is not
+    format!(
+        "scope=service::www.microsoft.com::mbi_ssl&uaid={}&clientid={}",
+        uuid::Uuid::new_v4().to_string().to_uppercase(),
+        LICENSING_HOSTING_APP
+    )
+}
+
 pub async fn get_license(
     client: &reqwest::Client,
     tokens: &TokenManager,
@@ -23,9 +33,9 @@ pub async fn get_license(
     let ms_device_token = xodus::api::live::exchange_device_token(
         client,
         dev_token.clone(),
-        "{d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_string(),
-        "www.microsoft.com".to_owned(),
-        Some(soap::PolicyReference::mbi_ssl()),
+        LICENSING_HOSTING_APP.to_owned(),
+        licensing_scope(),
+        Some(soap::PolicyReference::token_broker()),
     )
     .await
     .unwrap();
@@ -37,18 +47,20 @@ pub async fn get_license(
         dev_token,
         None,
         Some("Silent".to_string()),
-        "{d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_string(),
+        LICENSING_HOSTING_APP.to_owned(),
         &[(
-            "www.microsoft.com".to_owned(),
-            Some(soap::PolicyReference::mbi_ssl()),
+            licensing_scope(),
+            Some(soap::PolicyReference::token_broker()),
         )],
     )
     .await
     .expect("Failed to get ms user token");
 
     let ms_device_token: Token = ms_device_token.into();
-    let Token::Compact(ms_device_token) = ms_device_token else {
-        return Err("Unsupported token".to_string());
+    let ms_device_token = match ms_device_token {
+        Token::Compact(c) => c,
+        Token::DelegatedCompact(d) => d, // intentionally no prefix, d= tokens are declined via http 400
+        Token::Legacy(_) => return Err("Unsupported token".to_string()),
     };
 
     let user_token: Token = match user_token {
@@ -66,8 +78,10 @@ pub async fn get_license(
         )) => (*token).into(),
         _ => unreachable!("Only responses are handled"),
     };
-    let Token::Compact(user_token) = user_token else {
-        return Err("Unsupported token".to_string());
+    let user_token = match user_token {
+        Token::Compact(t) => t,
+        Token::DelegatedCompact(t) => t, // intentionally no prefix, d= tokens are declined via http 400
+        Token::Legacy(_) => return Err("Unsupported token".to_string()),
     };
 
     let (_content, game_license) = xodus::licensing::content::get_license_content(
