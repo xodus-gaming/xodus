@@ -33,8 +33,8 @@ pub async fn get_license(
     let ms_device_token = xodus::api::live::exchange_device_token(
         client,
         dev_token.clone(),
-        LICENSING_HOSTING_APP.to_owned(),
-        licensing_scope(),
+        LICENSING_HOSTING_APP,
+        &licensing_scope(),
         Some(soap::PolicyReference::token_broker()),
     )
     .await
@@ -47,7 +47,7 @@ pub async fn get_license(
         dev_token,
         None,
         Some("Silent".to_string()),
-        LICENSING_HOSTING_APP.to_owned(),
+        LICENSING_HOSTING_APP,
         &[(
             licensing_scope(),
             Some(soap::PolicyReference::token_broker()),

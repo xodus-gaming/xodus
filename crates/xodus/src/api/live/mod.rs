@@ -48,8 +48,8 @@ pub async fn authenticate_device(
 pub async fn exchange_device_token(
     client: &reqwest::Client,
     token: LegacyToken,
-    hosting_app: String,
-    scope: String,
+    hosting_app: &str,
+    scope: &str,
     policy: Option<soap::PolicyReference>,
 ) -> Result<soap::RequestSecurityTokenResponse, rst::RSTError> {
     let secret = BASE64_STANDARD.decode(token.binary_secret.as_ref().unwrap())?;
@@ -59,13 +59,13 @@ pub async fn exchange_device_token(
 
     let request = rst::RSTRequestBuilder::new()
         .sso_flags("SsoRestr")
-        .hosting_app(&hosting_app)
+        .hosting_app(hosting_app)
         .device_token(token)
         .signature(rst::RSTSignature::Hmac {
             clep_secret: &*hmac_secret,
             tpm_secret: &[],
         })
-        .scope_policy(&scope, policy)
+        .scope_policy(scope, policy)
         .build()?;
 
     let envelope = request.request(client).await?;
@@ -90,7 +90,7 @@ pub async fn exchange_user_token(
     device_token: LegacyToken,
     inline_token: Option<String>,
     inline_ux: Option<String>,
-    hosting_app: String,
+    hosting_app: &str,
     scope_policies: &[(String, Option<soap::PolicyReference>)],
 ) -> Result<ExchangeUserTokenOutcome, rst::RSTError> {
     let secret = BASE64_STANDARD.decode(device_token.binary_secret.as_ref().unwrap())?;
@@ -102,7 +102,7 @@ pub async fn exchange_user_token(
         .username(soap::UsernameToken::user_hint(username))
         .device_token(device_token)
         .user_token(Token::Legacy(user_token))
-        .hosting_app(&hosting_app)
+        .hosting_app(hosting_app)
         .sso_flags("SsoRestr")
         .license_signature_key_version(None)
         .signature(rst::RSTSignature::Hmac {
@@ -151,8 +151,8 @@ mod test {
         let resp = exchange_device_token(
             &client,
             token,
-            "{28C08266-F973-4AE6-FFE4-409B249F138F}".to_string(),
-            "scope=service::user.auth.xboxlive.com::MBI_SSL&api-version=2.0".to_owned(),
+            "{28C08266-F973-4AE6-FFE4-409B249F138F}",
+            "scope=service::user.auth.xboxlive.com::MBI_SSL&api-version=2.0",
             Some(soap::PolicyReference::token_broker()),
         )
         .await

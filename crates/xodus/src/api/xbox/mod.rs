@@ -20,7 +20,7 @@ pub async fn run(
         dev_token,
         None,
         Some("Silent".to_string()),
-        "000000004424da1f".to_string(),
+        "000000004424da1f",
         &[(
             "scope=service::user.auth.xboxlive.com::mbi_ssl&api-version=2.0&clientid=000000004424da1f&ssoappgroup=none".to_owned(),
             Some(soap::PolicyReference::token_broker()),
