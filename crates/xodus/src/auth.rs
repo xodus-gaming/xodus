@@ -97,8 +97,8 @@ pub async fn do_sisu(
         crate::api::live::exchange_device_token(
             client,
             device_token.clone(),
-            "{28C08266-F973-4AE6-FFE4-409B249F138F}".to_string(),
-            "scope=service::user.auth.xboxlive.com::MBI_SSL&api-version=2.0".to_owned(),
+            "{28C08266-F973-4AE6-FFE4-409B249F138F}",
+            "scope=service::user.auth.xboxlive.com::MBI_SSL&api-version=2.0",
             Some(soap::PolicyReference::token_broker()),
         )
         .await?;
@@ -117,7 +117,7 @@ pub async fn do_sisu(
         device_token,
         None,
         Some("Silent".to_string()),
-        client_id.to_string(),
+        client_id,
         &[
             (
                 format!("scope={scope}&api-version=2.0&clientid={client_id}"),
