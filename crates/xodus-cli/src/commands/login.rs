@@ -75,7 +75,7 @@ impl LoginHandler {
     ) -> Result<ExchangeUserTokenOutcome, Box<dyn std::error::Error>> {
         let client = self.client.clone();
         let device_token = self.device.clone();
-        let client_id = self.client_id.clone();
+        let client_id = &*self.client_id;
         let username = prop.username;
         let inline_ft = prop.sts_inline_flow_token;
         let user_token = xodus::models::secrets::LegacyToken {
