@@ -140,8 +140,8 @@ impl TokenManager {
         let Ok(bytes) = serde_json::to_vec(token) else {
             return;
         };
-        let remaining = (token.not_after - chrono::Utc::now())
-            .to_std()
+        let remaining = (token.not_after - jiff::Timestamp::now())
+            .try_into()
             .unwrap_or(std::time::Duration::ZERO);
         let _ = self
             .ephemeral
