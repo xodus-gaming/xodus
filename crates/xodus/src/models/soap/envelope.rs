@@ -1,3 +1,4 @@
+use jiff::ToSpan;
 use serde::{Deserialize, Serialize};
 
 use super::base::{Fault, MustUnderstandValue, PP};
@@ -92,7 +93,9 @@ impl Default for Header {
 
 impl Header {
     pub fn new() -> Self {
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
+        let formatter = jiff::fmt::temporal::DateTimePrinter::new().precision(Some(0));
+
         Self {
             action: MustUnderstandValue {
                 must_understand: Some("1".to_owned()),
@@ -102,7 +105,7 @@ impl Header {
                 must_understand: Some("1".to_owned()),
                 value: "https://login.live.com:443/RST2.srf".to_owned(),
             },
-            message_id: Some(now.timestamp().to_string()),
+            message_id: Some(now.as_second().to_string()),
             auth_info: Some(AuthInfo::default()),
             security: Security {
                 username_token: None,
@@ -111,9 +114,8 @@ impl Header {
                 binary_security_token: vec![],
                 timestamp: super::base::Timestamp {
                     id: Some("Timestamp".to_owned()),
-                    created: now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-                    expires: (now + std::time::Duration::from_mins(5))
-                        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    created: formatter.timestamp_to_string(&now),
+                    expires: formatter.timestamp_to_string(&(now + 5.minutes())),
                 },
                 signature: None,
             },

@@ -10,7 +10,7 @@ msixvc-common = { path = "../msixvc-common" }
 tokio = { workspace = true }
 reqwest = { workspace = true }
 thiserror = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 uuid = { workspace = true }
 aes = "0.9.4"
 bitflags = "2.13.2"

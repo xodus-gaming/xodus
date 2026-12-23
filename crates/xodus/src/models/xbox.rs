@@ -21,7 +21,7 @@ pub struct UserAuthProperties {
 #[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(rename_all = "PascalCase")]
 pub struct XstsResponse {
-    pub not_after: chrono::DateTime<chrono::Utc>,
+    pub not_after: jiff::Timestamp,
     pub token: String,
     display_claims: DisplayClaims,
 }

@@ -13,7 +13,7 @@ use msixvc_common::parse::byteorder::little_endian::*;
 use msixvc_common::parse::structs::{Filetime, Utf16LeLossy, Version};
 use msixvc_common::parse::{BinaryParse, BinaryTryParse, BytesReader, EmptyReader};
 
-use chrono::DateTime;
+use jiff::Timestamp;
 use num_enum::TryFromPrimitiveError;
 use typenum::{
     Diff, Sum, U1 as T1, U2 as T2, U12 as T12, U16 as T16, U24 as T24, U32 as T32, U64 as T64,
@@ -32,7 +32,7 @@ pub struct XvdHeader {
     pub signature: [u8; 0x200],
     pub volume_flags: XvdVolumeFlags,
     pub format_version: u32,
-    pub file_time_created: DateTime<chrono::Utc>,
+    pub file_time_created: Timestamp,
     pub drive_size: Bytes,
     /// same as content / key id for supported files
     pub vduid: Uuid,
@@ -299,7 +299,7 @@ pub struct XvcInfo {
     pub key_count: u16,
     pub initial_play_region_id: XvcRegionId,
     pub initial_play_offset: u64,
-    pub file_time_created: DateTime<chrono::Utc>,
+    pub file_time_created: Timestamp,
     pub preview_region_id: XvcRegionId,
     pub update_segment_count: u32,
     pub preview_offset: u64,

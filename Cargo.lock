@@ -1526,7 +1526,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6bf3a6a5a5068b83e2bc1251735e040c3c0d54bc0bb829bec86d76eb1197689"
 dependencies = [
  "chrono",
- "jiff",
+ "jiff 0.2.46",
  "time",
 ]
 
@@ -2879,12 +2879,28 @@ version = "0.2.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
 dependencies = [
- "jiff-core",
- "jiff-static",
+ "jiff-core 0.1.8",
+ "jiff-static 0.2.46",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+]
+
+[[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core 1.1.1",
+ "jiff-static 1.1.1",
+ "jiff-tzdb-platform",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link",
 ]
 
 [[package]]
@@ -2897,15 +2913,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "jiff-static"
 version = "0.2.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c7b1af7547d47354bc438d797e3854601bde8f8d185780c5ba4ab27afa54f1ba"
 dependencies = [
- "jiff-core",
+ "jiff-core 0.1.8",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core 1.1.1",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
 ]
 
 [[package]]
@@ -3344,9 +3396,9 @@ dependencies = [
  "aes 0.9.4",
  "bitflags 2.13.2",
  "bytes",
- "chrono",
  "futures-util",
  "gpt",
+ "jiff 1.1.1",
  "msixvc-common",
  "ntfs",
  "num_enum",
@@ -3367,9 +3419,9 @@ version = "0.1.0"
 dependencies = [
  "bitflags 2.13.2",
  "bytes",
- "chrono",
  "clap",
  "generic-array 1.4.5",
+ "jiff 1.1.1",
  "num_enum",
  "thiserror 2.0.21",
  "tokio",
@@ -3464,7 +3516,7 @@ checksum = "293dcb75775acfac821c0be754ea8489cc606689f1a23faa11425c0154e5a85c"
 dependencies = [
  "chrono",
  "dos-date-time",
- "jiff",
+ "jiff 0.2.46",
  "rand 0.10.4",
  "time",
 ]
@@ -6906,11 +6958,11 @@ dependencies = [
  "bergshamra",
  "bergshamra-c14n",
  "cbc 0.2.1",
- "chrono",
  "dbus-secret-service-keyring-store",
  "ed25519-dalek 3.0.0",
  "globset",
  "hmac 0.13.0",
+ "jiff 1.1.1",
  "keyring-core",
  "kryptering",
  "num_enum",
@@ -6939,7 +6991,6 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
- "chrono",
  "clap",
  "console-subscriber",
  "ctrlc",
@@ -6948,6 +6999,7 @@ dependencies = [
  "futures-util",
  "indicatif",
  "inquire",
+ "jiff 1.1.1",
  "msixvc",
  "nix",
  "reqwest",
@@ -6967,8 +7019,8 @@ dependencies = [
 name = "xodus-service"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "console-subscriber",
+ "jiff 1.1.1",
  "quick-xml 0.42.0",
  "reqwest",
  "serde_json",

@@ -1,3 +1,4 @@
+use std::str::FromStr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use xodus::models::live::ExchangeUserTokenOutcome;
 use xodus::models::secrets::Token;
@@ -65,10 +66,10 @@ pub async fn parse_message(
 
             let ms_device_rps_token = if let Some((Token::Compact(ms_device_token), Ok(lifetime))) =
                 device_token_resp.ok().map(|t| {
-                    let expiry = chrono::DateTime::parse_from_rfc3339(&t.lifetime.expires);
+                    let expiry = jiff::Timestamp::from_str(&t.lifetime.expires);
                     (t.into(), expiry)
                 }) {
-                Some((ms_device_token, lifetime.timestamp()))
+                Some((ms_device_token, lifetime.as_second()))
             } else {
                 None
             };
@@ -108,14 +109,14 @@ pub async fn parse_message(
                         }
                     }
                     let token = collection.security_tokens.remove(0);
-                    let expiry = chrono::DateTime::parse_from_rfc3339(&token.lifetime.expires)?;
+                    let expiry = jiff::Timestamp::from_str(&token.lifetime.expires)?;
                     let token: Token = token.into();
                     let Token::Compact(user_token) = token else {
                         return Ok(vec![]);
                     };
                     let payload = MSATokenResponse {
                         token: user_token,
-                        expiry: expiry.timestamp(),
+                        expiry: expiry.as_second(),
                         device_expiry: ms_device_rps_token.as_ref().map(|(_, r)| *r).unwrap_or(0),
                         device_rps: ms_device_rps_token
                             .map(|(t, _)| t)
