@@ -49,11 +49,23 @@ struct XtiClaim {
 }
 
 impl XstsResponse {
+    pub fn xuid(&self) -> Option<&str> {
+        self.display_claims
+            .xui
+            .first()
+            .and_then(|claim| claim.xid.as_deref())
+    }
     pub fn user_hash(&self) -> Option<&str> {
         self.display_claims
             .xui
             .first()
             .map(|claim| claim.uhs.as_str())
+    }
+    pub fn gamertag(&self) -> Option<&str> {
+        self.display_claims
+            .xui
+            .first()
+            .and_then(|claim| claim.gtg.as_deref())
     }
 }
 
