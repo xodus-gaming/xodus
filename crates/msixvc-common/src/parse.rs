@@ -11,9 +11,9 @@ use std::fmt::{self, Debug, Display};
 use std::marker::PhantomData;
 use std::ops::Mul;
 
-use generic_array::ArrayLength;
 use jiff::{SignedDuration, Timestamp};
 use parse_exact::byteorder::little_endian::*;
+use parse_exact::generic_array::ArrayLength;
 use parse_exact::typenum::{self, Prod};
 use parse_exact::{BinaryParse, BytesReader, EmptyReader};
 use uuid::Uuid;

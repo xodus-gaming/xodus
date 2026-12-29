@@ -9,7 +9,6 @@ tokio = { workspace = true }
 jiff = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
-generic-array = "1.4.5"
 bitflags = "2.13.2"
 num_enum = "0.7.6"
 bytes = "1.12.2"

@@ -3414,7 +3414,6 @@ dependencies = [
  "bitflags 2.13.2",
  "bytes",
  "clap",
- "generic-array 1.4.5",
  "jiff 1.1.1",
  "num_enum",
  "parse-exact",
