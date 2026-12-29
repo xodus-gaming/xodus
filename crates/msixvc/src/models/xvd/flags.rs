@@ -1,8 +1,8 @@
-use msixvc_common::parse::byteorder::little_endian::*;
-use msixvc_common::parse::{BinaryParse, BytesReader, EmptyReader};
+use std::convert::Infallible;
 
 use bitflags::bitflags;
-use typenum::{U1 as T1, U2 as T2, U4 as T4};
+use parse_exact::byteorder::little_endian::*;
+use parse_exact::{BinaryParse, BytesReader, EmptyReader, typenum};
 
 bitflags! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,12 +19,15 @@ bitflags! {
 }
 
 impl BinaryParse for XvdVolumeFlags {
+    type Size = typenum::U4;
     type Output = Self;
-    type Size = T4;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flags, r) = r.read::<U32>();
-        (XvdVolumeFlags::from_bits_retain(flags), r)
+        Ok((XvdVolumeFlags::from_bits_retain(flags), r))
     }
 }
 
@@ -52,12 +55,15 @@ bitflags! {
 }
 
 impl BinaryParse for WriteablePolicyFlags {
+    type Size = typenum::U4;
     type Output = Self;
-    type Size = T4;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flags, r) = r.read::<U32>();
-        (WriteablePolicyFlags::from_bits_retain(flags), r)
+        Ok((WriteablePolicyFlags::from_bits_retain(flags), r))
     }
 }
 
@@ -67,12 +73,15 @@ bitflags! {
 }
 
 impl BinaryParse for XvcInfoFlags {
+    type Size = typenum::U4;
     type Output = Self;
-    type Size = T4;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flags, r) = r.read::<U32>();
-        (XvcInfoFlags::from_bits_retain(flags), r)
+        Ok((XvcInfoFlags::from_bits_retain(flags), r))
     }
 }
 
@@ -90,12 +99,15 @@ bitflags! {
 }
 
 impl BinaryParse for XvcRegionFlags {
+    type Size = typenum::U4;
     type Output = Self;
-    type Size = T4;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flags, r) = r.read::<U32>();
-        (XvcRegionFlags::from_bits_retain(flags), r)
+        Ok((XvcRegionFlags::from_bits_retain(flags), r))
     }
 }
 
@@ -108,12 +120,15 @@ bitflags! {
 }
 
 impl BinaryParse for XvcRegionPresenceInfoFlags {
+    type Size = typenum::U1;
     type Output = Self;
-    type Size = T1;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flags, r) = r.read::<u8>();
-        (XvcRegionPresenceInfoFlags::from_bits_retain(flags), r)
+        Ok((XvcRegionPresenceInfoFlags::from_bits_retain(flags), r))
     }
 }
 
@@ -125,11 +140,14 @@ bitflags! {
 }
 
 impl BinaryParse for XvdSegmentMetadataSegmentFlags {
+    type Size = typenum::U2;
     type Output = Self;
-    type Size = T2;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flags, r) = r.read::<U16>();
-        (XvdSegmentMetadataSegmentFlags::from_bits_retain(flags), r)
+        Ok((XvdSegmentMetadataSegmentFlags::from_bits_retain(flags), r))
     }
 }

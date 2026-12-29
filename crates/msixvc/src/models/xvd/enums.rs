@@ -1,11 +1,11 @@
-use msixvc_common::parse::byteorder::little_endian::*;
-use msixvc_common::parse::{BinaryParse, BinaryTryParse, BytesReader, EmptyReader};
+use std::convert::Infallible;
 
 use num_enum::{FromPrimitive, IntoPrimitive, TryFromPrimitive};
-use typenum::U4 as T4;
+use parse_exact::byteorder::little_endian::*;
+use parse_exact::{BinaryParse, BytesReader, EmptyReader, typenum};
 
-// These enums are `repr(u8)`, but they implement `BinaryParse` or `BinaryTryParse`
-// for a size of 4 bytes because they are stored as u32 on the wire.
+// These enums are `repr(u8)`, but they implement `BinaryParse` for a size of
+// 4 bytes because they are stored as u32 on the wire.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, TryFromPrimitive)]
 #[repr(u8)]
@@ -14,12 +14,12 @@ pub enum XvdType {
     Dynamic = 1,
 }
 
-impl BinaryTryParse for XvdType {
+impl BinaryParse for XvdType {
+    type Size = typenum::U4;
     type Output = Self;
-    type Size = T4;
     type Error = <Self as TryFrom<u8>>::Error;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (val, r) = r.read::<U32>();
@@ -69,12 +69,12 @@ pub enum XvdContentType {
     ServerAgent = 0x25,
 }
 
-impl BinaryTryParse for XvdContentType {
+impl BinaryParse for XvdContentType {
+    type Size = typenum::U4;
     type Output = Self;
-    type Size = T4;
     type Error = <Self as TryFrom<u8>>::Error;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (val, r) = r.read::<U32>();
@@ -102,11 +102,14 @@ impl XvcRegionId {
 }
 
 impl BinaryParse for XvcRegionId {
+    type Size = typenum::U4;
     type Output = Self;
-    type Size = T4;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (val, r) = r.read::<U32>();
-        (Self::from(val), r)
+        Ok((Self::from(val), r))
     }
 }

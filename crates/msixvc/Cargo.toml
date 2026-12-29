@@ -22,5 +22,5 @@ num_enum = "0.7.6"
 pin-project = "1.2.0"
 sha2 = "0.11.1"
 tokio-util = { version = "0.7.20", features = ["io-util"] }
-typenum = { version = "1.20.1", features = ["const-generics"] }
 zerocopy = { version = "0.8.64", features = ["derive"] }
+parse-exact = { version = "0.1.1", features = ["tokio"] }

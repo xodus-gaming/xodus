@@ -8,12 +8,6 @@
 //! property* is a separate, unrelated value carried in the entry itself - that's
 //! the value a Resource Map Section actually keys its items by.
 
-use std::collections::HashMap;
-use std::sync::Arc;
-
-use bytes::Bytes;
-
-use crate::parse::byteorder::little_endian::U32;
 use crate::resources::error::PriParseError;
 use crate::resources::structs::{
     HSchemaVersionInfo, HierarchicalSchemaHeader, HierarchicalSchemaTrailer, ItemEntry,
@@ -21,6 +15,12 @@ use crate::resources::structs::{
 };
 
 use super::util::{Cursor, decode_ascii_at, decode_ascii_z, decode_utf16_at, decode_utf16_z};
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use bytes::Bytes;
+use parse_exact::byteorder::little_endian::U32;
 
 #[derive(Debug, Clone, Default)]
 pub struct HierarchicalSchema {

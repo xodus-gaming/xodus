@@ -6,7 +6,7 @@ use std::io::{self, Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use aes::cipher::KeyInit;
 use aes::{Aes128Dec, Aes128Enc};
 use futures_util::StreamExt;
-use msixvc_common::parse::{BinaryParse, BinaryTryParse};
+use parse_exact::{AsyncReadBinary, BinaryParse};
 use reqwest::header::RANGE;
 use tokio::fs::OpenOptions;
 use tokio::io::{
@@ -342,12 +342,7 @@ impl XvdFile {
     where
         Reader: AsyncRead + AsyncSeek + Unpin,
     {
-        let xvd_header = {
-            let mut buf = XvdHeader::buffer();
-            file.read_exact(&mut buf).await?;
-            XvdHeader::try_from_array(&buf)?
-        };
-
+        let xvd_header = file.try_read_binary::<XvdHeader>().await??;
         let layout = xvd_header.layout();
 
         let mut region_headers: Vec<XvcRegionHeader> = Vec::new();
@@ -358,19 +353,14 @@ impl XvdFile {
                 .await
                 .expect("Unable to seek");
 
-            let xvc_info = {
-                let mut buf = XvcInfo::buffer();
-                file.read_exact(&mut buf).await?;
-                XvcInfo::from_array(&buf)
-            };
+            let xvc_info = file.read_binary::<XvcInfo>().await?;
 
-            let region_count = xvc_info.region_count;
+            let region_count = xvc_info.region_count as usize;
+            region_headers.reserve_exact(region_count);
 
             if xvc_info.version >= 1 {
-                let mut buf = XvcRegionHeader::buffer();
                 for _ in 0..region_count {
-                    file.read_exact(&mut buf).await?;
-                    let region_header = XvcRegionHeader::try_from_array(&buf)?;
+                    let region_header = file.try_read_binary::<XvcRegionHeader>().await??;
                     region_headers.push(region_header);
                 }
             }
@@ -413,10 +403,8 @@ impl XvdFile {
                     + Bytes(entry_start as u64 * XvdHashEntry::SIZE as u64);
                 reader.seek(SeekFrom::Start(read_offset.0)).await?;
 
-                let mut buf = XvdHashEntry::buffer();
                 for _ in 0..run_length {
-                    reader.read_exact(&mut buf).await?;
-                    let hash = XvdHashEntry::from_array(&buf);
+                    let hash = reader.read_binary::<XvdHashEntry>().await?;
                     data_units.push(hash.unit);
                     data_hashs.push(hash.block_hash);
                 }
@@ -450,24 +438,16 @@ impl XvdFile {
 
         let user_data_offset = self.layout.user_data.start.to_bytes().0;
         file.seek(SeekFrom::Start(user_data_offset)).await?;
-        let user_data_header = {
-            let mut buf = XvdUserDataHeader::buffer();
-            file.read_exact(&mut buf).await?;
-            XvdUserDataHeader::from_array(&buf)
-        };
+        let user_data_header = file.read_binary::<XvdUserDataHeader>().await?;
         if user_data_header.t == 0 {
             let off = user_data_offset + user_data_header.length as u64;
             file.seek(SeekFrom::Start(off)).await?;
-            let user_data_package_files_header = {
-                let mut buf = XvdUserDataPackageFilesHeader::buffer();
-                file.read_exact(&mut buf).await?;
-                XvdUserDataPackageFilesHeader::from_array(&buf)
-            };
+            let user_data_package_files_header =
+                file.read_binary::<XvdUserDataPackageFilesHeader>().await?;
 
-            let mut buf = XvdUserDataPackageFileEntry::buffer();
             for _ in 0..user_data_package_files_header.file_count {
-                file.read_exact(&mut buf).await?;
-                let user_data_package_file_entry = XvdUserDataPackageFileEntry::from_array(&buf);
+                let user_data_package_file_entry =
+                    file.read_binary::<XvdUserDataPackageFileEntry>().await?;
                 let o = user_data_package_file_entry.offset;
                 let s: u32 = user_data_package_file_entry.size;
                 let fullname = user_data_package_file_entry.file_path;
@@ -494,19 +474,13 @@ impl XvdFile {
     {
         let mut file = BufReader::with_capacity(segment_metadata.length as usize, file);
         file.seek(SeekFrom::Start(segment_metadata.offset)).await?;
-        let segment_header = {
-            let mut buf = XvdSegmentMetadataHeader::buffer();
-            file.read_exact(&mut buf).await?;
-            XvdSegmentMetadataHeader::try_from_array(&buf)?
-        };
+        let segment_header = file.try_read_binary::<XvdSegmentMetadataHeader>().await??;
         let paths_offset =
             segment_header.header_length as u64 + segment_header.segment_count as u64 * 0x10;
 
         let mut segments = Vec::with_capacity(segment_header.segment_count as usize);
-        let mut buf = XvdSegmentMetadataSegment::buffer();
         for _ in 0..segment_header.segment_count {
-            file.read_exact(&mut buf).await?;
-            let segment = XvdSegmentMetadataSegment::from_array(&buf);
+            let segment = file.read_binary::<XvdSegmentMetadataSegment>().await?;
             segments.push(segment);
         }
 
