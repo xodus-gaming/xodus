@@ -1,15 +1,14 @@
-use msixvc_common::parse::byteorder::little_endian::*;
-use msixvc_common::parse::structs::Version;
-use msixvc_common::parse::{BinaryTryParse, BytesReader, EmptyReader};
+use msixvc_common::parse::{UuidLe, Version};
 
-use typenum::{U16 as T16, U860 as T860};
+use parse_exact::byteorder::little_endian::*;
+use parse_exact::{BinaryParse, BytesReader, EmptyReader, typenum};
 use uuid::Uuid;
 
 #[derive(Debug, Clone)]
 pub struct XspHeader {
-    pub content_id: uuid::Uuid,
-    pub plan_id: uuid::Uuid,
-    pub xsp_id: uuid::Uuid,
+    pub content_id: Uuid,
+    pub plan_id: Uuid,
+    pub xsp_id: Uuid,
     pub page_size: u32,
     pub record_count: u32,
     pub total_download: u64,
@@ -28,12 +27,12 @@ pub enum XspHeaderParseError {
     InvalidMagic([u8; 8]),
 }
 
-impl BinaryTryParse for XspHeader {
+impl BinaryParse for XspHeader {
+    type Size = typenum::U860;
     type Output = Self;
-    type Size = T860;
     type Error = XspHeaderParseError;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (_signature, r) = r.array::<0x200>();
@@ -42,9 +41,9 @@ impl BinaryTryParse for XspHeader {
 
         let (block_size_or_payload, r) = r.read::<U32>(); // Or payload offset
         let (_unknown_val, r) = r.array::<4>();
-        let (vduid, r) = r.read::<Uuid>();
-        let (_uduid, r) = r.read::<Uuid>();
-        let (_build_id, r) = r.read::<Uuid>();
+        let (vduid, r) = r.read::<UuidLe>();
+        let (_uduid, r) = r.read::<UuidLe>();
+        let (_build_id, r) = r.read::<UuidLe>();
         let (_reserved, r) = r.array::<0x30>();
         let (_unknown1, r) = r.read::<U32>();
         let (_unknown2, r) = r.read::<U32>();
@@ -69,9 +68,9 @@ impl BinaryTryParse for XspHeader {
         let (_unknown6, r) = r.read::<U64>();
         let (_always_64, r) = r.read::<U64>(); // Potential alignment / cluster size
         let (_reserved6, r) = r.array::<0x10>();
-        let (plan_id, r) = r.read::<Uuid>();
+        let (plan_id, r) = r.read::<UuidLe>();
         let (_value3_0, r) = r.array::<0x14>();
-        let (xsp_id, r) = r.read::<Uuid>();
+        let (xsp_id, r) = r.read::<UuidLe>();
         let (previous_build_version, r) = r.read::<Version>();
         let (current_build_version, r) = r.read::<Version>();
 
@@ -111,12 +110,12 @@ pub enum XspPatchRecordParseError {
     UnknownFlag(u32),
 }
 
-impl BinaryTryParse for XspPatchRecord {
+impl BinaryParse for XspPatchRecord {
+    type Size = typenum::U16;
     type Output = Self;
-    type Size = T16;
     type Error = XspPatchRecordParseError;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (source_offset, r) = r.read::<U32>();

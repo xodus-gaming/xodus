@@ -1,7 +1,7 @@
-use msixvc_common::parse::BinaryTryParse;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt, BufReader};
-
 use crate::models::xsp::{XspHeader, XspPatchRecord};
+
+use parse_exact::AsyncReadBinary;
+use tokio::io::{AsyncRead, AsyncSeek, AsyncSeekExt, BufReader};
 
 pub struct XspFile {
     pub header: XspHeader,
@@ -14,22 +14,14 @@ impl XspFile {
         Reader: AsyncRead + AsyncSeek + Unpin,
     {
         let mut file = BufReader::new(file);
-
-        let header = {
-            let mut buf = XspHeader::buffer();
-            file.read_exact(&mut buf).await?;
-            XspHeader::try_from_array(&buf)?
-        };
+        let header = file.try_read_binary::<XspHeader>().await??;
 
         let mut entries = Vec::with_capacity(header.record_count as usize);
         file.seek(std::io::SeekFrom::Start(header.page_size as u64))
             .await?;
 
-        let mut buf = XspPatchRecord::buffer();
-
         for _ in 0..header.record_count {
-            file.read_exact(&mut buf).await?;
-            let record = XspPatchRecord::try_from_array(&buf)?;
+            let record = file.try_read_binary::<XspPatchRecord>().await??;
             entries.push(record);
         }
 

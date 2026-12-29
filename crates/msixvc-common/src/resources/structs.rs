@@ -1,9 +1,12 @@
+use crate::resources::error::PriParseError;
+
+use std::convert::Infallible;
+
 use bitflags::bitflags;
 use num_enum::TryFromPrimitive;
-
-use crate::parse::byteorder::little_endian::{U16, U32};
-use crate::parse::{BinaryParse, BinaryTryParse, BytesReader, EmptyReader};
-use crate::resources::error::PriParseError;
+use parse_exact::byteorder::little_endian::{U16, U32};
+use parse_exact::typenum;
+use parse_exact::{BinaryParse, BytesReader, EmptyReader};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VersionId {
@@ -31,12 +34,12 @@ pub enum QualifierType {
     Custom = 11,
 }
 
-impl BinaryTryParse for QualifierType {
-    type Output = Self;
+impl BinaryParse for QualifierType {
     type Size = typenum::U2;
+    type Output = Self;
     type Error = <Self as TryFrom<u16>>::Error;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (value, r) = r.read::<U16>();
@@ -56,10 +59,13 @@ pub enum SectionType {
 }
 
 impl BinaryParse for SectionType {
-    type Output = Self;
     type Size = typenum::U16;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (section_id, r) = r.read::<[u8; 16]>();
         let section_type = match &section_id {
             b"[mrm_pridescex]\0" => Self::Descriptor,
@@ -72,7 +78,7 @@ impl BinaryParse for SectionType {
             b"[def_file_list]\0" => Self::FileList,
             unk => Self::Unknown(*unk),
         };
-        (section_type, r)
+        Ok((section_type, r))
     }
 }
 
@@ -87,11 +93,15 @@ bitflags! {
 }
 
 impl BinaryParse for PriDescriptorFlags {
-    type Output = Self;
     type Size = typenum::U2;
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    type Output = Self;
+    type Error = Infallible;
+
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flag, r) = r.read::<U16>();
-        (Self::from_bits_retain(flag), r)
+        Ok((Self::from_bits_retain(flag), r))
     }
 }
 
@@ -104,12 +114,12 @@ pub struct ResourceHeader {
     pub number_of_sections: u16,
 }
 
-impl BinaryTryParse for ResourceHeader {
-    type Output = Self;
+impl BinaryParse for ResourceHeader {
     type Size = typenum::U32;
+    type Output = Self;
     type Error = PriParseError;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (version_identifier, r) = r.read::<[u8; 8]>();
@@ -162,9 +172,13 @@ pub struct TableOfContentsEntry {
 }
 
 impl BinaryParse for TableOfContentsEntry {
-    type Output = Self;
     type Size = typenum::U32;
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    type Output = Self;
+    type Error = Infallible;
+
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (section_type, r) = r.read::<SectionType>();
 
         let (flags, r) = r.read::<U16>();
@@ -173,7 +187,7 @@ impl BinaryParse for TableOfContentsEntry {
         let (section_offset, r) = r.read::<U32>();
         let (section_length, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 section_type,
                 flags,
@@ -183,7 +197,7 @@ impl BinaryParse for TableOfContentsEntry {
                 section_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -197,9 +211,13 @@ pub struct SectionHeader {
 }
 
 impl BinaryParse for SectionHeader {
-    type Output = Self;
     type Size = typenum::U32;
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    type Output = Self;
+    type Error = Infallible;
+
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (section_id, r) = r.read::<[u8; 16]>();
         let (section_qualifier, r) = r.read::<U32>();
         let (flags, r) = r.read::<U16>();
@@ -208,7 +226,7 @@ impl BinaryParse for SectionHeader {
         // uint32  unknown, zero
         let (_unknown, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 section_id,
                 section_qualifier,
@@ -217,7 +235,7 @@ impl BinaryParse for SectionHeader {
                 section_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -228,20 +246,23 @@ pub struct SectionFooter {
 }
 
 impl BinaryParse for SectionFooter {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (magic, r) = r.read::<U32>();
         let (section_length, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 magic,
                 section_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -258,10 +279,13 @@ pub struct PriDescriptor {
 }
 
 impl BinaryParse for PriDescriptor {
-    type Output = Self;
     type Size = typenum::U20;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flags, r) = r.read::<PriDescriptorFlags>();
         let (included_file_list_section_index, r) = r.read::<U16>();
         // uint16   unknown, zero
@@ -275,7 +299,7 @@ impl BinaryParse for PriDescriptor {
         // uint16   unknown, zero
         let (_unknown2, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 flags,
                 included_file_list_section_index,
@@ -287,13 +311,13 @@ impl BinaryParse for PriDescriptor {
                 data_item_section_count,
             },
             r,
-        )
+        ))
     }
 }
 
 // The section indices following a `PriDescriptor` and the name/path data
 // referenced by the structs below are variable-length and are read directly
-// by the main `Pri` parser rather than through `BinaryParse`/`BinaryTryParse`.
+// by the main `Pri` parser rather than through `BinaryParse`.
 
 // ---------------------------------------------------------------------
 // Hierarchical Schema Section
@@ -309,10 +333,13 @@ pub struct HSchemaVersionInfo {
 }
 
 impl BinaryParse for HSchemaVersionInfo {
-    type Output = Self;
     type Size = typenum::U20;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (major_version, r) = r.read::<U16>();
         let (minor_version, r) = r.read::<U16>();
         // uint32   unknown, zero
@@ -321,7 +348,7 @@ impl BinaryParse for HSchemaVersionInfo {
         let (number_of_scopes, r) = r.read::<U32>();
         let (number_of_items, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 major_version,
                 minor_version,
@@ -330,7 +357,7 @@ impl BinaryParse for HSchemaVersionInfo {
                 number_of_items,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -345,10 +372,13 @@ pub struct HierarchicalSchemaHeader {
 }
 
 impl BinaryParse for HierarchicalSchemaHeader {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         // uint16   unknown, one
         let (_unknown1, r) = r.read::<U16>();
         let (unique_name_length, r) = r.read::<U16>();
@@ -356,13 +386,13 @@ impl BinaryParse for HierarchicalSchemaHeader {
         // uint16   unknown, zero
         let (_unknown2, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 unique_name_length,
                 name_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -376,17 +406,20 @@ pub enum HNameIdentifier {
 }
 
 impl BinaryParse for HNameIdentifier {
-    type Output = Self;
     type Size = typenum::U16;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (id, r) = r.read::<[u8; 16]>();
         let identifier = match &id {
             b"[def_hnames]   \0" => Self::Plain,
             b"[def_hnamesx]  \0" => Self::Extended,
             unk => Self::Unknown(*unk),
         };
-        (identifier, r)
+        Ok((identifier, r))
     }
 }
 
@@ -401,10 +434,13 @@ pub struct HierarchicalSchemaTrailer {
 }
 
 impl BinaryParse for HierarchicalSchemaTrailer {
-    type Output = Self;
     type Size = typenum::U26;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         // uint16   unknown, zero
         let (_unknown1, r) = r.read::<U16>();
         let (longest_full_path_length, r) = r.read::<U16>();
@@ -416,7 +452,7 @@ impl BinaryParse for HierarchicalSchemaTrailer {
         let (unicode_name_block_length, r) = r.read::<U32>();
         let (total_length, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 longest_full_path_length,
                 number_of_resource_names,
@@ -426,7 +462,7 @@ impl BinaryParse for HierarchicalSchemaTrailer {
                 total_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -444,10 +480,13 @@ pub struct ResourceNameEntry {
 }
 
 impl BinaryParse for ResourceNameEntry {
-    type Output = Self;
     type Size = typenum::U12;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (parent_scope_index, r) = r.read::<U16>();
         let (full_path_length, r) = r.read::<U16>();
         let (uppercase_first_char, r) = r.read::<U16>();
@@ -461,7 +500,7 @@ impl BinaryParse for ResourceNameEntry {
         let name_offset_high = u32::from(flags & 0x0F);
         let name_offset = (name_offset_high << 16) | u32::from(name_offset_low);
 
-        (
+        Ok((
             Self {
                 parent_scope_index,
                 full_path_length,
@@ -473,7 +512,7 @@ impl BinaryParse for ResourceNameEntry {
                 index_property,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -485,24 +524,27 @@ pub struct ScopeEntry {
 }
 
 impl BinaryParse for ScopeEntry {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (scope_index, r) = r.read::<U16>();
         let (child_count, r) = r.read::<U16>();
         let (first_child_index, r) = r.read::<U16>();
         // uint16   unknown, zero
         let (_unknown, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 scope_index,
                 child_count,
                 first_child_index,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -512,12 +554,15 @@ pub struct ItemEntry {
 }
 
 impl BinaryParse for ItemEntry {
-    type Output = Self;
     type Size = typenum::U2;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (item_index, r) = r.read::<U16>();
-        (Self { item_index }, r)
+        Ok((Self { item_index }, r))
     }
 }
 
@@ -532,10 +577,13 @@ pub struct DecisionInfoHeader {
 }
 
 impl BinaryParse for DecisionInfoHeader {
-    type Output = Self;
     type Size = typenum::U12;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (number_of_distinct_qualifiers, r) = r.read::<U16>();
         let (number_of_qualifiers, r) = r.read::<U16>();
         let (number_of_qualifier_sets, r) = r.read::<U16>();
@@ -543,7 +591,7 @@ impl BinaryParse for DecisionInfoHeader {
         let (number_of_index_table_entries, r) = r.read::<U16>();
         let (qualifier_value_block_length, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 number_of_distinct_qualifiers,
                 number_of_qualifiers,
@@ -553,7 +601,7 @@ impl BinaryParse for DecisionInfoHeader {
                 qualifier_value_block_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -564,20 +612,23 @@ pub struct DecisionEntry {
 }
 
 impl BinaryParse for DecisionEntry {
-    type Output = Self;
     type Size = typenum::U4;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (first_qualifier_set_index, r) = r.read::<U16>();
         let (number_of_qualifier_sets, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 first_qualifier_set_index,
                 number_of_qualifier_sets,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -588,20 +639,23 @@ pub struct QualifierSetEntry {
 }
 
 impl BinaryParse for QualifierSetEntry {
-    type Output = Self;
     type Size = typenum::U4;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (first_qualifier_index, r) = r.read::<U16>();
         let (number_of_qualifiers, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 first_qualifier_index,
                 number_of_qualifiers,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -613,24 +667,27 @@ pub struct QualifierEntry {
 }
 
 impl BinaryParse for QualifierEntry {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (distinct_qualifier_index, r) = r.read::<U16>();
         let (priority, r) = r.read::<U16>();
         let (fallback_score, r) = r.read::<U16>();
         // uint16   unknown, zero
         let (_unknown, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 distinct_qualifier_index,
                 priority,
                 fallback_score,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -643,12 +700,12 @@ pub struct DistinctQualifierEntry {
     pub qualifier_value_offset: u32,
 }
 
-impl BinaryTryParse for DistinctQualifierEntry {
-    type Output = Self;
+impl BinaryParse for DistinctQualifierEntry {
     type Size = typenum::U12;
+    type Output = Self;
     type Error = PriParseError;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (environment_qualifier_index, r) = r.read::<U16>();
@@ -687,10 +744,13 @@ pub struct ResourceMapHeader {
 }
 
 impl BinaryParse for ResourceMapHeader {
-    type Output = Self;
     type Size = typenum::U32;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (environment_references_block_length, r) = r.read::<U16>();
         let (number_of_environment_references, r) = r.read::<U16>();
         let (hierarchical_schema_section_index, r) = r.read::<U16>();
@@ -704,7 +764,7 @@ impl BinaryParse for ResourceMapHeader {
         let (embedded_data_block_length, r) = r.read::<U32>();
         let (table_extension_block_length, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 environment_references_block_length,
                 number_of_environment_references,
@@ -720,7 +780,7 @@ impl BinaryParse for ResourceMapHeader {
                 table_extension_block_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -745,10 +805,13 @@ pub struct EnvironmentReference {
 }
 
 impl BinaryParse for EnvironmentReference {
-    type Output = Self;
     type Size = typenum::U556;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (environment_name, r) = r.read::<[U16; 256]>();
         let (major_version, r) = r.read::<U16>();
         let (minor_version, r) = r.read::<U16>();
@@ -766,7 +829,7 @@ impl BinaryParse for EnvironmentReference {
         let (value_locator_table_offset, r) = r.read::<U32>();
         let (condition_operator_table_offset, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 environment_name,
                 major_version,
@@ -786,7 +849,7 @@ impl BinaryParse for EnvironmentReference {
                 condition_operator_table_offset,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -797,10 +860,13 @@ pub struct HierarchicalSchemaReferenceHeader {
 }
 
 impl BinaryParse for HierarchicalSchemaReferenceHeader {
-    type Output = Self;
     type Size = typenum::U32;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (version_info, r) = r.read::<HSchemaVersionInfo>();
         let (unique_id_length, r) = r.read::<U16>();
         // uint16   unknown, zero
@@ -810,13 +876,13 @@ impl BinaryParse for HierarchicalSchemaReferenceHeader {
         let (_unknown2, r) = r.read::<U32>();
         let (_unknown3, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 version_info,
                 unique_id_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -832,12 +898,12 @@ pub enum ResourceValueType {
     Utf8Path = 6,
 }
 
-impl BinaryTryParse for ResourceValueType {
-    type Output = Self;
+impl BinaryParse for ResourceValueType {
     type Size = typenum::U4;
+    type Output = Self;
     type Error = <Self as TryFrom<u32>>::Error;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (value, r) = r.read::<U32>();
@@ -850,12 +916,12 @@ pub struct ResourceValueTypeEntry {
     pub resource_value_type: ResourceValueType,
 }
 
-impl BinaryTryParse for ResourceValueTypeEntry {
-    type Output = Self;
+impl BinaryParse for ResourceValueTypeEntry {
     type Size = typenum::U8;
+    type Output = Self;
     type Error = PriParseError;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         // uint32   unknown, 4
@@ -878,20 +944,23 @@ pub struct ItemToItemInfoGroupEntry {
 }
 
 impl BinaryParse for ItemToItemInfoGroupEntry {
-    type Output = Self;
     type Size = typenum::U4;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (first_item_index_property, r) = r.read::<U16>();
         let (iteminfo_group_index, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 first_item_index_property,
                 iteminfo_group_index,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -902,20 +971,23 @@ pub struct ItemInfoGroupEntry {
 }
 
 impl BinaryParse for ItemInfoGroupEntry {
-    type Output = Self;
     type Size = typenum::U4;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (number_of_iteminfos, r) = r.read::<U16>();
         let (first_iteminfo_index, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 number_of_iteminfos,
                 first_iteminfo_index,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -926,20 +998,23 @@ pub struct ItemInfoEntry {
 }
 
 impl BinaryParse for ItemInfoEntry {
-    type Output = Self;
     type Size = typenum::U4;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (decision_index, r) = r.read::<U16>();
         let (first_candidate_index, r) = r.read::<U16>();
 
-        (
+        Ok((
             Self {
                 decision_index,
                 first_candidate_index,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -951,22 +1026,25 @@ pub struct TableExtensionHeader {
 }
 
 impl BinaryParse for TableExtensionHeader {
-    type Output = Self;
     type Size = typenum::U12;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (additional_item_to_iteminfo_group_entries, r) = r.read::<U32>();
         let (additional_iteminfo_group_entries, r) = r.read::<U32>();
         let (additional_iteminfo_entries, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 additional_item_to_iteminfo_group_entries,
                 additional_iteminfo_group_entries,
                 additional_iteminfo_entries,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -979,20 +1057,23 @@ pub struct ItemToItemInfoGroupEntryExt {
 }
 
 impl BinaryParse for ItemToItemInfoGroupEntryExt {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (first_item_index_property, r) = r.read::<U32>();
         let (iteminfo_group_index, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 first_item_index_property,
                 iteminfo_group_index,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -1005,20 +1086,23 @@ pub struct ItemInfoGroupEntryExt {
 }
 
 impl BinaryParse for ItemInfoGroupEntryExt {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (number_of_iteminfos, r) = r.read::<U32>();
         let (first_iteminfo_index, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 number_of_iteminfos,
                 first_iteminfo_index,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -1031,20 +1115,23 @@ pub struct ItemInfoEntryExt {
 }
 
 impl BinaryParse for ItemInfoEntryExt {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (decision_index, r) = r.read::<U32>();
         let (first_candidate_index, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 decision_index,
                 first_candidate_index,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -1072,10 +1159,13 @@ pub enum Candidate {
 }
 
 impl BinaryParse for Candidate {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (candidate_type, r) = r.read::<u8>();
         let (resource_value_type_index, r) = r.read::<u8>();
 
@@ -1083,20 +1173,20 @@ impl BinaryParse for Candidate {
             0 => {
                 let (embedded_data_length, r) = r.read::<U16>();
                 let (embedded_data_offset, r) = r.read::<U32>();
-                (
+                Ok((
                     Self::Embedded {
                         resource_value_type_index,
                         embedded_data_length,
                         embedded_data_offset,
                     },
                     r,
-                )
+                ))
             }
             1 => {
                 let (source_file, r) = r.read::<U16>();
                 let (data_item_index, r) = r.read::<U16>();
                 let (data_item_section_index, r) = r.read::<U16>();
-                (
+                Ok((
                     Self::Referenced {
                         resource_value_type_index,
                         source_file,
@@ -1104,18 +1194,18 @@ impl BinaryParse for Candidate {
                         data_item_section_index,
                     },
                     r,
-                )
+                ))
             }
             _ => {
                 let (data, r) = r.read::<[u8; 6]>();
-                (
+                Ok((
                     Self::Unknown {
                         candidate_type,
                         resource_value_type_index,
                         data,
                     },
                     r,
-                )
+                ))
             }
         }
     }
@@ -1129,24 +1219,27 @@ pub struct DataItemHeader {
 }
 
 impl BinaryParse for DataItemHeader {
-    type Output = Self;
     type Size = typenum::U12;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         // uint32   unknown, zero
         let (_unknown, r) = r.read::<U32>();
         let (number_of_strings, r) = r.read::<U16>();
         let (number_of_blobs, r) = r.read::<U16>();
         let (total_data_length, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 number_of_strings,
                 number_of_blobs,
                 total_data_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -1157,14 +1250,17 @@ pub struct StringEntry {
 }
 
 impl BinaryParse for StringEntry {
-    type Output = Self;
     type Size = typenum::U4;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (offset, r) = r.read::<U16>();
         let (length, r) = r.read::<U16>();
 
-        (Self { offset, length }, r)
+        Ok((Self { offset, length }, r))
     }
 }
 
@@ -1175,14 +1271,17 @@ pub struct BlobEntry {
 }
 
 impl BinaryParse for BlobEntry {
-    type Output = Self;
     type Size = typenum::U8;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (offset, r) = r.read::<U32>();
         let (length, r) = r.read::<U32>();
 
-        (Self { offset, length }, r)
+        Ok((Self { offset, length }, r))
     }
 }
 
@@ -1195,10 +1294,13 @@ pub struct ReferencedFileHeader {
 }
 
 impl BinaryParse for ReferencedFileHeader {
-    type Output = Self;
     type Size = typenum::U12;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (number_of_roots, r) = r.read::<U16>();
         let (number_of_folders, r) = r.read::<U16>();
         let (number_of_files, r) = r.read::<U16>();
@@ -1206,7 +1308,7 @@ impl BinaryParse for ReferencedFileHeader {
         let (_unknown, r) = r.read::<U16>();
         let (unicode_name_block_length, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 number_of_roots,
                 number_of_folders,
@@ -1214,7 +1316,7 @@ impl BinaryParse for ReferencedFileHeader {
                 unicode_name_block_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -1231,10 +1333,13 @@ pub struct FolderEntry {
 }
 
 impl BinaryParse for FolderEntry {
-    type Output = Self;
     type Size = typenum::U20;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         // uint16   unknown, zero
         let (_unknown, r) = r.read::<U16>();
         let (parent_folder_index, r) = r.read::<U16>();
@@ -1246,7 +1351,7 @@ impl BinaryParse for FolderEntry {
         let (full_path_length, r) = r.read::<U16>();
         let (name_offset, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 parent_folder_index,
                 number_of_folders,
@@ -1258,7 +1363,7 @@ impl BinaryParse for FolderEntry {
                 name_offset,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -1271,10 +1376,13 @@ pub struct FileEntry {
 }
 
 impl BinaryParse for FileEntry {
-    type Output = Self;
     type Size = typenum::U12;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         // uint16   unknown
         let (_unknown, r) = r.read::<U16>();
         let (parent_folder_index, r) = r.read::<U16>();
@@ -1282,7 +1390,7 @@ impl BinaryParse for FileEntry {
         let (name_length, r) = r.read::<U16>();
         let (name_offset, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 parent_folder_index,
                 full_path_length,
@@ -1290,7 +1398,7 @@ impl BinaryParse for FileEntry {
                 name_offset,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -1302,21 +1410,24 @@ pub struct ResourceFooter {
 }
 
 impl BinaryParse for ResourceFooter {
-    type Output = Self;
     type Size = typenum::U16;
+    type Output = Self;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (magic, r) = r.read::<U32>();
         let (total_file_size, r) = r.read::<U32>();
         let (version_identifier, r) = r.read::<[u8; 8]>();
 
-        (
+        Ok((
             Self {
                 magic,
                 total_file_size,
                 version_identifier,
             },
             r,
-        )
+        ))
     }
 }

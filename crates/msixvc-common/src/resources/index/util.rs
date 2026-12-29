@@ -8,11 +8,13 @@
 //! [`None`] instead of panicking or reading out of bounds) rather
 //! than a compile-time one.
 
-use bytes::Bytes;
-
-use crate::parse::byteorder::little_endian::U16;
-use crate::parse::{BinaryParse, BinaryTryParse};
 use crate::resources::error::PriParseError;
+
+use std::convert::Infallible;
+
+use bytes::Bytes;
+use parse_exact::BinaryParse;
+use parse_exact::byteorder::little_endian::U16;
 
 /// Borrows `len` bytes starting at `offset` out of `data`, or a
 /// [`None`] if the requested range falls outside of `data`.
@@ -74,13 +76,16 @@ impl<'a> Cursor<'a> {
         Ok(bytes)
     }
 
-    pub(crate) fn read<T: BinaryParse>(&mut self) -> Option<T::Output> {
+    pub(crate) fn read<T>(&mut self) -> Option<T::Output>
+    where
+        T: BinaryParse<Error = Infallible>,
+    {
         Some(T::from_slice(self.take_slice(T::SIZE)?))
     }
 
     pub(crate) fn try_read<T>(&mut self, context: &'static str) -> Result<T::Output, PriParseError>
     where
-        T: BinaryTryParse,
+        T: BinaryParse,
         PriParseError: From<T::Error>,
     {
         T::try_from_slice(

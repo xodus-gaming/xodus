@@ -7,10 +7,6 @@
 //! [`PriIndex`] up front. Every subsequent [`Pri::resolve`] call is then a handful
 //! of hash-map lookups against that index, never touching the raw tables again.
 
-use bytes::Bytes;
-use tokio::io::{AsyncRead, AsyncReadExt};
-
-use crate::parse::{BinaryParse, BinaryTryParse};
 use crate::resources::error::PriParseError;
 use crate::resources::index::PriIndex;
 use crate::resources::index::util::{Cursor, bytes_slice, slice_range};
@@ -18,6 +14,10 @@ use crate::resources::query::{QualifierContext, ResolvedValue};
 use crate::resources::structs::{
     PriDescriptor, ResourceHeader, SectionFooter, SectionHeader, SectionType, TableOfContentsEntry,
 };
+
+use bytes::Bytes;
+use parse_exact::BinaryParse;
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// A parsed Package Resource Index file, ready to be queried repeatedly via
 /// [`Pri::resolve`].

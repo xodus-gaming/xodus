@@ -9,23 +9,17 @@ use crate::layout::{
 };
 use crate::math::calculate_number_of_hash_pages;
 
-use msixvc_common::parse::byteorder::little_endian::*;
-use msixvc_common::parse::structs::{Filetime, Utf16LeLossy, Version};
-use msixvc_common::parse::{BinaryParse, BinaryTryParse, BytesReader, EmptyReader};
+use msixvc_common::parse::{Filetime, Utf16LeLossy, UuidLe, Version};
 
 use jiff::Timestamp;
 use num_enum::TryFromPrimitiveError;
-use typenum::{
-    Diff, Sum, U1 as T1, U2 as T2, U12 as T12, U16 as T16, U24 as T24, U32 as T32, U64 as T64,
-    U100 as T100, U128 as T128, U260 as T260, U392 as T392, U528 as T528, U600 as T600,
-    U852 as T852, U2048 as T2048, U4096 as T4096,
-};
+use parse_exact::byteorder::little_endian::*;
+use parse_exact::typenum::{self, Diff, Sum};
+use parse_exact::{BinaryParse, BytesReader, EmptyReader};
 use uuid::Uuid;
 
 use std::collections::HashMap;
-
-type T2900 = Sum<T2048, T852>;
-type T3496 = Diff<T4096, T600>;
+use std::convert::Infallible;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XvdHeader {
@@ -92,14 +86,12 @@ pub enum XvdHeaderParseError {
     InvalidHashedPagesCount { hashed_pages: Pages },
 }
 
-impl BinaryTryParse for XvdHeader {
+impl BinaryParse for XvdHeader {
+    type Size = typenum::U4096;
     type Output = Self;
-    type Size = T4096;
     type Error = XvdHeaderParseError;
 
-    fn try_parse<'a>(
-        r: BytesReader<'a, Self::Size>,
-    ) -> Result<(Self, EmptyReader<'a>), Self::Error> {
+    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> Result<(Self, EmptyReader<'a>), Self::Error> {
         let (signature, r) = r.array::<0x200>();
 
         let r = r.magic(Self::MAGIC).map_err(Self::Error::InvalidMagic)?;
@@ -109,8 +101,8 @@ impl BinaryTryParse for XvdHeader {
         let (file_time_created, r) = r.read::<Filetime>();
         let (drive_size, r) = r.read::<BytesParse<U64>>();
 
-        let (vduid, r) = r.read::<Uuid>();
-        let (uduid, r) = r.read::<Uuid>();
+        let (vduid, r) = r.read::<UuidLe>();
+        let (uduid, r) = r.read::<UuidLe>();
 
         let (top_hash_block_hash, r) = r.array::<0x20>();
         let (original_xvc_data_hash, r) = r.array::<0x20>();
@@ -163,13 +155,13 @@ impl BinaryTryParse for XvdHeader {
         let (capabilities, r) = r.read::<[U16; 8]>();
 
         let (pe_catalog_hash, r) = r.array::<0x20>();
-        let (embedded_xvd_pduid, r) = r.read::<Uuid>();
+        let (embedded_xvd_pduid, r) = r.read::<UuidLe>();
         let (_reserved13c, r) = r.array::<0x10>();
         let (key_material, r) = r.array::<0x20>();
         let (user_data_hash, r) = r.array::<0x20>();
         let (sandbox_id, r) = r.array::<0x10>();
-        let (product_id, r) = r.read::<Uuid>();
-        let (package_version_id, r) = r.read::<Uuid>();
+        let (product_id, r) = r.read::<UuidLe>();
+        let (package_version_id, r) = r.read::<UuidLe>();
         let (package_version, r) = r.read::<Version>();
 
         let (pe_catalog_caps, r) = r.read::<[U16; 0x10]>();
@@ -188,7 +180,7 @@ impl BinaryTryParse for XvdHeader {
         let (sequence_number, r) = r.read::<I64>();
         let (required_system_version, r) = r.read::<Version>();
         let (odk_keyslot_id, r) = r.read::<U32>();
-        let (_reservedd2a0, r) = r.advance::<T2900>();
+        let (_reservedd2a0, r) = r.advance::<Sum<typenum::U2048, typenum::U852>>();
         let (resilient_data_offset, r) = r.read::<U64>();
         let (resilient_data_length, r) = r.read::<U32>();
 
@@ -246,17 +238,18 @@ pub struct XvdExtEntry {
 }
 
 impl BinaryParse for XvdExtEntry {
+    type Size = typenum::U24;
     type Output = Self;
-    type Size = T24;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self, EmptyReader<'a>) {
+    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> Result<(Self, EmptyReader<'a>), Self::Error> {
         let (code, r) = r.read::<U32>();
         let (length, r) = r.read::<U32>();
         let (offset, r) = r.read::<U64>();
         let (data_length, r) = r.read::<U32>();
         let (_reserved, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 code,
                 length,
@@ -264,7 +257,7 @@ impl BinaryParse for XvdExtEntry {
                 data_length,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -277,14 +270,17 @@ pub struct XvdHashEntry {
 }
 
 impl BinaryParse for XvdHashEntry {
+    type Size = typenum::U24;
     type Output = Self;
-    type Size = T24;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (block_hash, r) = r.array();
         let (unit, r) = r.read::<U32>();
 
-        (Self { block_hash, unit }, r)
+        Ok((Self { block_hash, unit }, r))
     }
 }
 
@@ -307,12 +303,15 @@ pub struct XvcInfo {
 }
 
 impl BinaryParse for XvcInfo {
+    type Size = Diff<typenum::U4096, typenum::U600>;
     type Output = Self;
-    type Size = T3496;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
-        let (content_id, r) = r.read::<Uuid>();
-        let (xvc_encryption_key_id, r) = r.read::<[Uuid; 0xC0]>();
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
+        let (content_id, r) = r.read::<UuidLe>();
+        let (xvc_encryption_key_id, r) = r.read::<[UuidLe; 0xC0]>();
         let xvc_encryption_key_id: HashMap<u8, Uuid> = xvc_encryption_key_id
             .into_iter()
             .enumerate()
@@ -346,7 +345,7 @@ impl BinaryParse for XvcInfo {
 
         let (_reserved, r) = r.array::<0x54>();
 
-        (
+        Ok((
             Self {
                 content_id,
                 xvc_encryption_key_id,
@@ -364,7 +363,7 @@ impl BinaryParse for XvcInfo {
                 region_specifier_count,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -375,14 +374,17 @@ pub struct XvdUpdateSegment {
 }
 
 impl BinaryParse for XvdUpdateSegment {
+    type Size = typenum::U12;
     type Output = Self;
-    type Size = T12;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (page_num, r) = r.read::<U32>();
         let (hash, r) = r.read::<U64>();
 
-        (Self { page_num, hash }, r)
+        Ok((Self { page_num, hash }, r))
     }
 }
 
@@ -394,24 +396,27 @@ pub struct XvcRegionSpecifier {
 }
 
 impl BinaryParse for XvcRegionSpecifier {
+    type Size = typenum::U392;
     type Output = Self;
-    type Size = T392;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (region_id, r) = r.read::<XvcRegionId>();
         let (_padding4, r) = r.read::<U32>();
 
-        let (key, r) = r.read::<Utf16LeLossy<T64>>();
-        let (value, r) = r.read::<Utf16LeLossy<T128>>();
+        let (key, r) = r.read::<Utf16LeLossy<typenum::U64>>();
+        let (value, r) = r.read::<Utf16LeLossy<typenum::U128>>();
 
-        (
+        Ok((
             Self {
                 region_id,
                 key,
                 value,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -443,12 +448,15 @@ impl XvcKeyId {
 }
 
 impl BinaryParse for XvcKeyId {
+    type Size = typenum::U2;
     type Output = Self;
-    type Size = T2;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (key_id, r) = r.read::<U16>();
-        (Self::new(key_id), r)
+        Ok((Self::new(key_id), r))
     }
 }
 
@@ -473,12 +481,12 @@ pub enum XvcRegionHeaderParseError {
     InvalidLength(Bytes),
 }
 
-impl BinaryTryParse for XvcRegionHeader {
+impl BinaryParse for XvcRegionHeader {
+    type Size = typenum::U128;
     type Output = Self;
-    type Size = T128;
     type Error = XvcRegionHeaderParseError;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (region_id, r) = r.read::<XvcRegionId>();
@@ -489,7 +497,7 @@ impl BinaryTryParse for XvcRegionHeader {
         let (flags, r) = r.read::<XvcRegionFlags>();
 
         let (first_segment_index, r) = r.read::<U32>();
-        let (description, r) = r.read::<Utf16LeLossy<T32>>();
+        let (description, r) = r.read::<Utf16LeLossy<typenum::U32>>();
 
         let (offset, r) = r.read::<BytesParse<U64>>();
         let (length, r) = r.read::<BytesParse<U64>>();
@@ -531,19 +539,22 @@ pub struct XvcRegionPresenceInfo {
 }
 
 impl BinaryParse for XvcRegionPresenceInfo {
+    type Size = typenum::U1;
     type Output = Self;
-    type Size = T1;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (byte, r) = r.read::<u8>();
 
-        (
+        Ok((
             Self {
-                flags: XvcRegionPresenceInfoFlags::from_array(&[byte].into()),
+                flags: XvcRegionPresenceInfoFlags::from_array(&[byte]),
                 discnum: byte >> 4,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -555,16 +566,19 @@ pub struct XvdUserDataHeader {
 }
 
 impl BinaryParse for XvdUserDataHeader {
+    type Size = typenum::U16;
     type Output = Self;
-    type Size = T16;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (length, r) = r.read::<U32>();
         let (version, r) = r.read::<U32>();
         let (t, r) = r.read::<U32>();
         let (_unknown, r) = r.read::<U32>();
 
-        (Self { length, version, t }, r)
+        Ok((Self { length, version, t }, r))
     }
 }
 
@@ -576,22 +590,25 @@ pub struct XvdUserDataPackageFilesHeader {
 }
 
 impl BinaryParse for XvdUserDataPackageFilesHeader {
+    type Size = typenum::U528;
     type Output = Self;
-    type Size = T528;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (version, r) = r.read::<U32>();
-        let (package_full_name, r) = r.read::<Utf16LeLossy<T260>>();
+        let (package_full_name, r) = r.read::<Utf16LeLossy<typenum::U260>>();
         let (file_count, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 version,
                 package_full_name,
                 file_count,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -603,22 +620,25 @@ pub struct XvdUserDataPackageFileEntry {
 }
 
 impl BinaryParse for XvdUserDataPackageFileEntry {
+    type Size = typenum::U528;
     type Output = Self;
-    type Size = T528;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
-        let (file_path, r) = r.read::<Utf16LeLossy<T260>>();
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
+        let (file_path, r) = r.read::<Utf16LeLossy<typenum::U260>>();
         let (size, r) = r.read::<U32>();
         let (offset, r) = r.read::<U32>();
 
-        (
+        Ok((
             Self {
                 file_path,
                 size,
                 offset,
             },
             r,
-        )
+        ))
     }
 }
 
@@ -642,12 +662,12 @@ pub enum XvdSegmentMetadataHeaderParseError {
     InvalidMagic([u8; 4]),
 }
 
-impl BinaryTryParse for XvdSegmentMetadataHeader {
+impl BinaryParse for XvdSegmentMetadataHeader {
+    type Size = typenum::U100;
     type Output = Self;
-    type Size = T100;
     type Error = XvdSegmentMetadataHeaderParseError;
 
-    fn try_parse<'a>(
+    fn parse<'a>(
         r: BytesReader<'a, Self::Size>,
     ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let r = r.magic(Self::MAGIC).map_err(Self::Error::InvalidMagic)?;
@@ -658,7 +678,7 @@ impl BinaryTryParse for XvdSegmentMetadataHeader {
         let (segment_count, r) = r.read::<U32>();
         let (file_paths_length, r) = r.read::<U32>();
 
-        let (pduid, r) = r.read::<Uuid>();
+        let (pduid, r) = r.read::<UuidLe>();
 
         let (_unknown, r) = r.array::<0x3c>();
 
@@ -685,16 +705,19 @@ pub struct XvdSegmentMetadataSegment {
 }
 
 impl BinaryParse for XvdSegmentMetadataSegment {
+    type Size = typenum::U16;
     type Output = Self;
-    type Size = T16;
+    type Error = Infallible;
 
-    fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Self::Output, EmptyReader<'a>) {
+    fn parse<'a>(
+        r: BytesReader<'a, Self::Size>,
+    ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
         let (flags, r) = r.read::<XvdSegmentMetadataSegmentFlags>();
         let (path_length, r) = r.read::<U16>();
         let (path_offset, r) = r.read::<U32>();
         let (filesize, r) = r.read::<U64>();
 
-        (
+        Ok((
             Self {
                 flags,
                 path_length,
@@ -702,7 +725,7 @@ impl BinaryParse for XvdSegmentMetadataSegment {
                 filesize,
             },
             r,
-        )
+        ))
     }
 }
 

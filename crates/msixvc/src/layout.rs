@@ -1,8 +1,9 @@
+use std::convert::Infallible;
 use std::marker::PhantomData;
 use std::ops::{Add, AddAssign, Sub};
 
-use msixvc_common::parse::byteorder::{Be, Le};
-use msixvc_common::parse::{BinaryParse, BytesReader, EmptyReader};
+use parse_exact::byteorder::{Be, Le};
+use parse_exact::{BinaryParse, BytesReader, EmptyReader};
 
 pub const PAGE_SIZE: usize = 0x1000;
 pub const BLOCK_SIZE: usize = 0xAA000;
@@ -122,13 +123,16 @@ pub struct BytesParse<T>(PhantomData<T>);
 macro_rules! impl_pages_parse {
     ($int:ty) => {
         impl BinaryParse for PagesParse<$int> {
-            type Output = Pages;
             type Size = <$int as BinaryParse>::Size;
+            type Output = Pages;
+            type Error = Infallible;
 
             #[inline]
-            fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Pages, EmptyReader<'a>) {
+            fn parse<'a>(
+                r: BytesReader<'a, Self::Size>,
+            ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
                 let (n, r) = r.read::<$int>();
-                (Pages(u32::from(n)), r)
+                Ok((Pages(u32::from(n)), r))
             }
         }
     };
@@ -137,13 +141,16 @@ macro_rules! impl_pages_parse {
 macro_rules! impl_bytes_parse {
     ($int:ty) => {
         impl BinaryParse for BytesParse<$int> {
-            type Output = Bytes;
             type Size = <$int as BinaryParse>::Size;
+            type Output = Bytes;
+            type Error = Infallible;
 
             #[inline]
-            fn parse<'a>(r: BytesReader<'a, Self::Size>) -> (Bytes, EmptyReader<'a>) {
+            fn parse<'a>(
+                r: BytesReader<'a, Self::Size>,
+            ) -> Result<(Self::Output, EmptyReader<'a>), Self::Error> {
                 let (n, r) = r.read::<$int>();
-                (Bytes(u64::from(n)), r)
+                Ok((Bytes(u64::from(n)), r))
             }
         }
     };
