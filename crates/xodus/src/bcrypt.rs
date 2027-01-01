@@ -7,7 +7,28 @@
 //! See [the official docs](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/ns-bcrypt-bcrypt_rsakey_blob)
 //! for more information on the blob format.
 
+use std::ops::Deref;
+use std::sync::LazyLock;
+
 use rsa::{BoxedUint, Error, PrivateKey, PublicKey, Result};
+
+pub static GREEN_GAMES_PUBLIC_KEY: LazyLock<PublicKey> = LazyLock::new(|| {
+    const PUBLIC_KEY: &[u8] = include_bytes!("../keys/GreenGamesPublicKey.rsa");
+    parse_rsa_public(PUBLIC_KEY).expect("invalid embedded RSA public key")
+});
+
+pub static GREEN_XVD_PUBLIC_KEY: LazyLock<PublicKey> = LazyLock::new(|| {
+    const PUBLIC_KEY: &[u8] = include_bytes!("../keys/GreenXvdPublicKey.rsa");
+    parse_rsa_public(PUBLIC_KEY).expect("invalid embedded RSA public key")
+});
+
+/// Returns a lazy iterator over Microsoft's public keys which sign MSIXVC
+/// packages.
+pub fn microsoft_public_keys_iter() -> impl Iterator<Item = &'static PublicKey> {
+    [&GREEN_GAMES_PUBLIC_KEY, &GREEN_XVD_PUBLIC_KEY]
+        .into_iter()
+        .map(Deref::deref)
+}
 
 struct BlobReader<'a>(&'a [u8]);
 

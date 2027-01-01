@@ -1,16 +1,24 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = [
+    "crates/xodus",
+    "crates/xodus-service",
+    "crates/xodus-cli",
+    "crates/msixvc",
+    "crates/msixvc-new",
+    "crates/msixvc-common",
+]
 
 [workspace.package]
 rust-version = "1.98.0"
 
 [workspace.dependencies]
-base64 = { version = "0.23.1" }
+base64 = "0.23.1"
 jiff = { version = "1.1.1", features = ["serde", "std"] }
 reqwest = { version = "0.13.5", features = ["json", "stream"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["full", "tracing"] }
+typenum = { version = "1.20.1", features = ["const-generics"] }
 uuid = "1.29.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
