@@ -688,19 +688,7 @@ impl XvdFile {
             let mut files = HashMap::new();
 
             for report in reports {
-                if report.path.starts_with('$') || report.path.contains(':') {
-                    continue;
-                }
-                if report.resident_data || report.data_runs.len() != 1 {
-                    continue;
-                }
-
-                let Some(data_run) = report.data_runs.first() else {
-                    continue;
-                };
-                let Some(start) = data_run.start else {
-                    continue;
-                };
+                let start = report.offset;
 
                 if only_plain && partition_offset + start >= drive_data_offset + drive_plain_len {
                     continue;
@@ -710,7 +698,7 @@ impl XvdFile {
                     report.path.replace("/", "\\"),
                     SegmentFile {
                         offset: partition_offset + start,
-                        length: report.value_length,
+                        length: report.length,
                         data_hashs: vec![],
                         keep_encrypted: !only_plain
                             && report.path.to_ascii_lowercase().ends_with(".exe"),
