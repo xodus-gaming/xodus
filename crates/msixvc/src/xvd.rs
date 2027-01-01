@@ -694,14 +694,16 @@ impl XvdFile {
                     continue;
                 }
 
+                let keep_encrypted =
+                    !only_plain && report.path.to_ascii_lowercase().ends_with(".exe");
+
                 files.insert(
-                    report.path.replace("/", "\\"),
+                    report.path,
                     SegmentFile {
                         offset: partition_offset + start,
                         length: report.length,
                         data_hashs: vec![],
-                        keep_encrypted: !only_plain
-                            && report.path.to_ascii_lowercase().ends_with(".exe"),
+                        keep_encrypted,
                     },
                 );
             }
