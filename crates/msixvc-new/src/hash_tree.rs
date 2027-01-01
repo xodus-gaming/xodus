@@ -135,7 +135,7 @@ struct HashTreeLevelRaw {
 }
 
 impl HashTreeLevelRaw {
-    async fn read<R: AsyncRead + Unpin>(mut reader: R, layout: LevelLayout) -> io::Result<Self> {
+    async fn read<R: AsyncRead + Unpin>(mut reader: R, layout: &LevelLayout) -> io::Result<Self> {
         let mut pages = vec![[0u8; PAGE_SIZE]; layout.pages.0 as usize].into_boxed_slice();
         reader.read_exact(pages.as_flattened_mut()).await?;
         Ok(HashTreeLevelRaw {
@@ -158,13 +158,13 @@ impl HashTreeLevelRaw {
             .zip(&previous_level.hashes)
             .enumerate()
             .try_for_each(|(page_index, (got, &expected))| {
-                if got == expected {
+                if expected == got {
                     Ok(())
                 } else {
                     Err(HashMismatch {
                         page_index,
-                        got,
                         expected,
+                        got,
                     })
                 }
             })
@@ -198,7 +198,7 @@ pub async fn read_hash_tree<R: AsyncRead + Unpin>(
         let mut previous_level = HashTreeLevel::top(top_hash);
 
         for level_layout in upper {
-            let level_pages = HashTreeLevelRaw::read(&mut reader, *level_layout).await?;
+            let level_pages = HashTreeLevelRaw::read(&mut reader, level_layout).await?;
 
             // Do the hashing in a blocking task.
 
