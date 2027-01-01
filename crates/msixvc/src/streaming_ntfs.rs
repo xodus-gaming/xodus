@@ -16,7 +16,7 @@ struct MftBuffered<T: Read + Seek> {
     parent: T,
     offset: u64,
     last_seek: Option<u64>,
-    buffer: [u8; 4096]
+    buffer: [u8; 4096],
 }
 
 impl<T: Read + Seek> Read for MftBuffered<T> {
@@ -36,7 +36,7 @@ impl<T: Read + Seek> Seek for MftBuffered<T> {
             std::io::SeekFrom::Start(off) if self.offset == off => {
                 self.last_seek = Some(off);
                 Ok(off)
-            },
+            }
             _ => {
                 self.last_seek = None;
                 self.parent.seek(pos)
@@ -59,7 +59,7 @@ where
         parent: fs,
         last_seek: None,
         offset: mft_pos,
-        buffer: [0u8; 4096]
+        buffer: [0u8; 4096],
     };
     mftbuffered.parent.seek(std::io::SeekFrom::Start(mft_pos))?;
     mftbuffered.parent.read_exact(&mut mftbuffered.buffer)?;
@@ -67,13 +67,15 @@ where
 
     let mut reports = Vec::new();
     let mut folders: HashMap<u64, String> = HashMap::new();
-    
+
     for i in KnownNtfsFileRecordNumber::Extend as u64 + 1..u64::MAX {
         let f = match ntfs.file(fs, i) {
             Ok(f) => f,
             // Alternatively somehow query the table length
-            Err(NtfsError::InvalidFileRecordNumber { file_record_number: _ }) => break,
-            Err(r) => Err(r)?, 
+            Err(NtfsError::InvalidFileRecordNumber {
+                file_record_number: _,
+            }) => break,
+            Err(r) => Err(r)?,
         };
         let ra = f.attributes_raw();
         let mut file_name = None;
@@ -86,19 +88,25 @@ where
                     let fn_attr: NtfsFileName = a.structured_value(fs)?;
                     match fn_attr.namespace() {
                         NtfsFileNamespace::Win32 | NtfsFileNamespace::Win32AndDos => {
-                            file_name = Some((fn_attr.parent_directory_reference().file_record_number(), fn_attr.name().to_string_lossy()))
-                        },
+                            file_name = Some((
+                                fn_attr.parent_directory_reference().file_record_number(),
+                                fn_attr.name().to_string_lossy(),
+                            ))
+                        }
                         _ => {
-                            fallback_file_name = Some((fn_attr.parent_directory_reference().file_record_number(), fn_attr.name().to_string_lossy()))
-                        },
+                            fallback_file_name = Some((
+                                fn_attr.parent_directory_reference().file_record_number(),
+                                fn_attr.name().to_string_lossy(),
+                            ))
+                        }
                     }
-                },
+                }
                 NtfsAttributeType::Data => {
                     let v = a.value(fs)?;
                     if let Some(d) = v.data_position().value() {
                         data = Some((d.get(), v.len()));
                     }
-                },
+                }
                 _ => {}
             }
         }
@@ -112,12 +120,19 @@ where
             if parent_id == KnownNtfsFileRecordNumber::RootDirectory as u64 {
                 file_name
             } else {
-                folders.get(&parent_id).map_or_else(|| format!("{}\\{}", parent_id, file_name),|p|  format!("{}\\{}", p, file_name))
+                folders.get(&parent_id).map_or_else(
+                    || format!("{}\\{}", parent_id, file_name),
+                    |p| format!("{}\\{}", p, file_name),
+                )
             }
         };
 
         if let Some((offset, length)) = data {
-            reports.push(NtfsStreamLayoutReport { path: full_path, offset, length });
+            reports.push(NtfsStreamLayoutReport {
+                path: full_path,
+                offset,
+                length,
+            });
         } else {
             folders.insert(i, full_path);
         }
