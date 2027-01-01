@@ -200,11 +200,16 @@ pub async fn read_hash_tree<R: AsyncRead + Unpin>(
         for level_layout in upper {
             let level_pages = HashTreeLevelRaw::read(&mut reader, *level_layout).await?;
 
-            level_pages
-                .verify(&previous_level)
-                .map_err(ReadError::HashMismatch)?;
+            // Do the hashing in a blocking task.
 
-            previous_level = level_pages.collect_hashes();
+            previous_level =
+                tokio::task::spawn_blocking(move || -> Result<HashTreeLevel, HashMismatch> {
+                    level_pages.verify(&previous_level)?;
+                    Ok(level_pages.collect_hashes())
+                })
+                .await
+                .expect("HashTreeLevel verify task panicked")
+                .map_err(ReadError::HashMismatch)?;
         }
 
         previous_level
